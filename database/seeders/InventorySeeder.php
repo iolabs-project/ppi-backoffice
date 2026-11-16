@@ -68,40 +68,40 @@ class InventorySeeder extends Seeder
             ],
         ]);
 
-        DB::table('products')->insert([
-            [
-                'id' => 1,
-                'company_id' => 1,
-                'category_id' => 1,
-                'unit_id' => 1,
-                'name' => 'Jagung',
-                'code' => 'JAG001',
-                'batch_prefix' => 'JAG',
-                'description' => 'Jagung kualitas premium',
-                'minimum_stock' => 100,
-                'inventory_account_id' => 101,
-                'sales_account_id' => 102,
-                'cogs_account_id' => 103,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ],
-            [
-                'id' => 2,
-                'company_id' => 1,
-                'category_id' => 1,
-                'unit_id' => 1,
-                'name' => 'Gula',
-                'code' => 'GLA001',
-                'batch_prefix' => 'GLA',
-                'description' => 'Gula pasir putih',
-                'minimum_stock' => 50,
-                'inventory_account_id' => 101,
-                'sales_account_id' => 102,
-                'cogs_account_id' => 103,   
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]
-        ]);
+        // DB::table('products')->insert([
+        //     [
+        //         'id' => 1,
+        //         'company_id' => 1,
+        //         'category_id' => 1,
+        //         'unit_id' => 1,
+        //         'name' => 'Jagung',
+        //         'code' => 'JAG001',
+        //         'batch_prefix' => 'JAG',
+        //         'description' => 'Jagung kualitas premium',
+        //         'minimum_stock' => 100,
+        //         'inventory_account_id' => 101,
+        //         'sales_account_id' => 102,
+        //         'cogs_account_id' => 103,
+        //         'created_at' => now(),
+        //         'updated_at' => now(),
+        //     ],
+        //     [
+        //         'id' => 2,
+        //         'company_id' => 1,
+        //         'category_id' => 1,
+        //         'unit_id' => 1,
+        //         'name' => 'Gula',
+        //         'code' => 'GLA001',
+        //         'batch_prefix' => 'GLA',
+        //         'description' => 'Gula pasir putih',
+        //         'minimum_stock' => 50,
+        //         'inventory_account_id' => 101,
+        //         'sales_account_id' => 102,
+        //         'cogs_account_id' => 103,   
+        //         'created_at' => now(),
+        //         'updated_at' => now(),
+        //     ]
+        // ]);
 
         // DB::table('product_batches')->insert([
         //     [

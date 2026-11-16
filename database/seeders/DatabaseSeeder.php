@@ -30,7 +30,7 @@ class DatabaseSeeder extends Seeder
             COASeeder::class,
             AccountSettingSeeder::class,
             InventorySeeder::class,
-            ContactSeeder::class,
+            // ContactSeeder::class,
             // DashboardDummySeeder::class,
         ]);
     }
