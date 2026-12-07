@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\LogsModelActivity;
+use App\Enums\DeliveryOrderStatus;
 use App\Enums\RoleEnum;
 use App\Enums\SalesOrderStatus;
 use Illuminate\Database\Eloquent\Model;
@@ -62,6 +63,7 @@ class SalesOrder extends Model
         'is_cancellable',
         'is_deliverable',
         'is_invoicable',
+        'is_revertable',
     ];
 
     public function getIsCancellableAttribute()
@@ -69,6 +71,18 @@ class SalesOrder extends Model
         // Only Super Admin may cancel an open SO; that also cancels its deliveries and invoices
         return $this->status === SalesOrderStatus::DRAFT->value
             || ($this->status === SalesOrderStatus::OPEN->value && auth()->user()?->hasRole(RoleEnum::SUPER_ADMIN->value));
+    }
+
+    // An open SO goes back to draft only while nothing has been delivered against it
+    public function getIsRevertableAttribute()
+    {
+        if ($this->status !== SalesOrderStatus::OPEN->value) {
+            return false;
+        }
+
+        return $this->relationLoaded('deliveryOrders')
+            ? $this->deliveryOrders->where('status', '!=', DeliveryOrderStatus::CANCELLED->value)->isEmpty()
+            : !$this->deliveryOrders()->where('status', '!=', DeliveryOrderStatus::CANCELLED->value)->exists();
     }
 
     public function getIsDeliverableAttribute()
@@ -124,6 +138,11 @@ class SalesOrder extends Model
     public function deliveryOrders()
     {
         return $this->hasMany(DeliveryOrder::class);
+    }
+
+    public function purchaseOrders()
+    {
+        return $this->hasMany(PurchaseOrder::class);
     }
 
     #[Scope]

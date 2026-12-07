@@ -28,6 +28,11 @@
 
                 {{-- TODO: Add edit button --}}
 
+                @if (auth()->user()->can('sales.sales-orders.edit') && $salesOrder->is_revertable)
+                    <button class="btn btn-ghost" @click="handleRevertToDraft({{ $salesOrder->id }})"><x-misc.icon
+                            name="chev-left" :size="14" />Kembalikan ke Draft</button>
+                @endif
+
                 @if (auth()->user()->can('sales.sales-orders.edit') && $salesOrder->status === $open)
                     <button class="btn btn-ghost" @click="handleClose({{ $salesOrder->id }})"><x-misc.icon name="lock"
                             :size="14" />Tutup SO</button>
@@ -70,6 +75,64 @@
                     </div>
                 </div>
             @endforeach
+        </div>
+
+        {{-- PO Terkait (reference only) --}}
+        <div class="card" style="overflow:visible;">
+            <div class="card-hd">
+                <div class="display card-hd-title">PO Terkait</div>
+                @if (auth()->user()->can('sales.sales-orders.edit') && $salesOrder->status !== SalesOrderStatus::CANCELLED->value)
+                    <button class="btn btn-ghost btn-sm" x-show="!editingPurchaseOrders"
+                        @click="editingPurchaseOrders = true">
+                        <x-misc.icon name="plus" :size="13" />Ubah PO
+                    </button>
+                @endif
+            </div>
+            <div class="card-bd--form" x-show="editingPurchaseOrders" x-cloak>
+                <div class="order-form-grid-4">
+                    @include('sales.sales-order.partials.purchase-order-picker')
+                </div>
+                <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
+                    <button class="btn btn-ghost btn-sm" @click="resetPurchaseOrders()">Batal</button>
+                    <button class="btn btn-primary btn-sm" @click="savePurchaseOrders({{ $salesOrder->id }})">Simpan</button>
+                </div>
+            </div>
+            <div x-show="!editingPurchaseOrders">
+                @if ($salesOrder->purchaseOrders->isEmpty())
+                    <div style="padding:14px 20px; color:var(--ink-4); font-size:13px;">Belum ada PO yang terhubung.</div>
+                @else
+                    <div class="tbl-scroll">
+                        <table class="tbl">
+                            <thead>
+                                <tr>
+                                    <th>Nomor PO</th>
+                                    <th>Supplier</th>
+                                    <th>Tanggal</th>
+                                    <th>Status</th>
+                                    <th style="text-align:right;">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($salesOrder->purchaseOrders as $po)
+                                    <tr>
+                                        <td class="mono" style="font-weight:600;">
+                                            @can('purchasing.purchase-orders.view')
+                                                <a href="{{ route('purchasings.purchase_orders.show', $po->id) }}">{{ $po->number }}</a>
+                                            @else
+                                                {{ $po->number }}
+                                            @endcan
+                                        </td>
+                                        <td>{{ $po->supplier?->name ?? '-' }}</td>
+                                        <td>{{ $po->order_date?->format('d/m/Y') ?? '-' }}</td>
+                                        <td><x-misc.status-badge :status="$po->status" /></td>
+                                        <td class="num" style="text-align:right;">{{ number_format($po->total_amount, 2) }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </div>
         </div>
 
         <div class="card" style="overflow:hidden;">
@@ -254,7 +317,80 @@
 @push('scripts')
     <script>
         function detailPage() {
+            const linkedPurchaseOrderIDs = @json($salesOrder->purchaseOrders->pluck('id'));
             return {
+                purchaseOrderOptions: @json($purchaseOrders),
+                formData: {
+                    purchase_order_ids: [...linkedPurchaseOrderIDs],
+                },
+                editingPurchaseOrders: false,
+
+                resetPurchaseOrders() {
+                    this.formData.purchase_order_ids = [...linkedPurchaseOrderIDs];
+                    this.editingPurchaseOrders = false;
+                },
+
+                async savePurchaseOrders(id) {
+                    Swal.fire({
+                        title: 'Memproses...',
+                        allowOutsideClick: false,
+                        didOpen: () => Swal.showLoading(),
+                    });
+                    try {
+                        const response = await axios.put(route('sales.sales_orders.purchase_orders', id), {
+                            purchase_order_ids: this.formData.purchase_order_ids,
+                        });
+                        Swal.close();
+                        Toast.fire({
+                            icon: 'success',
+                            title: response.data.message
+                        });
+                        window.location.reload();
+                    } catch (error) {
+                        Swal.close();
+                        Toast.fire({
+                            icon: 'error',
+                            title: error.response?.data?.message ?? 'Terjadi kesalahan saat memperbarui PO terkait. Silakan coba lagi.'
+                        });
+                    }
+                },
+
+                async handleRevertToDraft(id) {
+                    const result = await Swal.fire({
+                        title: 'Kembalikan SO ini ke draft?',
+                        text: 'SO dapat diubah kembali. Uang muka yang sudah diposting akan dibalik dan diposting ulang saat SO dibuka lagi.',
+                        icon: 'warning',
+                        showCancelButton: true,
+                        confirmButtonText: 'Ya, kembalikan',
+                        cancelButtonText: 'Batal',
+                        reverseButtons: true,
+                    });
+                    if (!result.isConfirmed) {
+                        return;
+                    }
+
+                    Swal.fire({
+                        title: 'Memproses...',
+                        allowOutsideClick: false,
+                        didOpen: () => Swal.showLoading(),
+                    });
+                    try {
+                        const response = await axios.post(route('sales.sales_orders.draft', id));
+                        Swal.close();
+                        Toast.fire({
+                            icon: 'success',
+                            title: response.data.message
+                        });
+                        window.location.reload();
+                    } catch (error) {
+                        Swal.close();
+                        Toast.fire({
+                            icon: 'error',
+                            title: error.response?.data?.message ?? 'Terjadi kesalahan saat mengembalikan SO ke draft. Silakan coba lagi.'
+                        });
+                    }
+                },
+
                 async handleClose(id) {
                     const result = await Swal.fire({
                         title: 'Apakah Anda yakin ingin menutup SO ini?',

@@ -9,6 +9,7 @@
                 formData: {
                     id: salesOrder.id || null,
                     customer_id: salesOrder.customer_id || null,
+                    purchase_order_ids: (salesOrder.purchase_orders || []).map(po => po.id),
                     warehouse_id: salesOrder.warehouse_id || null,
                     sales_person_id: salesOrder.sales_person_id || null,
                     number: salesOrder.number || null,
@@ -50,6 +51,8 @@
                             .warehouse_id === salesOrder.warehouse_id)?.average_unit_cost || null,
                     })),
                 },
+                // PO Options (reference only)
+                purchaseOrderOptions: @json($purchaseOrders),
                 // Customer Options
                 customers: @json($customers),
                 customerSelected: null,
@@ -576,6 +579,8 @@
                 <x-misc.field label="Nomor Referensi" name="reference_number">
                     <input class="input mono" placeholder="(opsional)" x-model="formData.reference_number" />
                 </x-misc.field>
+
+                @include('sales.sales-order.partials.purchase-order-picker')
 
             </div>
         </div>

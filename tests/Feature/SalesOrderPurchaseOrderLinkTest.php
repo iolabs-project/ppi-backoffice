@@ -1,0 +1,163 @@
+<?php
+
+use App\Models\PurchaseOrder;
+use App\Models\SalesOrder;
+use App\Models\User;
+use App\Services\Purchasing\PurchaseOrderService;
+use App\Services\Sales\SalesOrderService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+
+uses(RefreshDatabase::class);
+
+// Company, Super Admin user, one contact and a warehouse for the PO/SO link tests
+function linkBasics(): array
+{
+    $companyID = DB::table('companies')->insertGetId(['code' => 'PPI', 'name' => 'PPI']);
+    config(['context.selected_company_id' => $companyID]);
+    $user = User::query()->create(['username' => 'tester', 'password' => 'password']);
+    $user->assignRole(Role::create(['name' => 'Super Admin', 'guard_name' => 'web']));
+    test()->actingAs($user);
+    $contactID = DB::table('contacts')->insertGetId(['company_id' => $companyID, 'name' => 'Kontak', 'is_customer' => true]);
+    $warehouseID = DB::table('warehouses')->insertGetId(['company_id' => $companyID, 'name' => 'Gudang', 'code' => 'WH-001']);
+
+    return [$companyID, $user->id, $contactID, $warehouseID];
+}
+
+function linkSalesOrder(array $basics, string $number, string $status = 'open'): SalesOrder
+{
+    [$companyID, $userID, $contactID, $warehouseID] = $basics;
+
+    return SalesOrder::find(DB::table('sales_orders')->insertGetId([
+        'company_id' => $companyID, 'customer_id' => $contactID, 'warehouse_id' => $warehouseID, 'number' => $number,
+        'order_date' => now(), 'status' => $status, 'created_by' => $userID,
+    ]));
+}
+
+function linkPurchaseOrder(array $basics, string $number, string $status = 'open'): int
+{
+    [$companyID, $userID, $contactID, $warehouseID] = $basics;
+
+    return DB::table('purchase_orders')->insertGetId([
+        'company_id' => $companyID, 'supplier_id' => $contactID, 'warehouse_id' => $warehouseID, 'number' => $number,
+        'order_date' => now(), 'status' => $status, 'created_by' => $userID,
+    ]);
+}
+
+test('an SO can be linked to many POs and unlinking frees them', function () {
+    $basics = linkBasics();
+    $salesOrder = linkSalesOrder($basics, 'SO-1');
+    $first = linkPurchaseOrder($basics, 'PO-1');
+    $second = linkPurchaseOrder($basics, 'PO-2', 'closed');
+
+    $service = app(SalesOrderService::class);
+    $service->syncPurchaseOrders($salesOrder, [$first, $second]);
+
+    expect($salesOrder->purchaseOrders()->pluck('id')->sort()->values()->all())->toBe([$first, $second]);
+
+    $service->syncPurchaseOrders($salesOrder, [$second]);
+
+    expect(PurchaseOrder::find($first)->sales_order_id)->toBeNull()
+        ->and(PurchaseOrder::find($second)->sales_order_id)->toBe($salesOrder->id);
+});
+
+test('a PO already on another SO cannot be linked again', function () {
+    $basics = linkBasics();
+    $firstSO = linkSalesOrder($basics, 'SO-1');
+    $secondSO = linkSalesOrder($basics, 'SO-2');
+    $purchaseOrderID = linkPurchaseOrder($basics, 'PO-1');
+
+    $service = app(SalesOrderService::class);
+    $service->syncPurchaseOrders($firstSO, [$purchaseOrderID]);
+
+    expect(fn() => $service->syncPurchaseOrders($secondSO, [$purchaseOrderID]))->toThrow(ValidationException::class);
+    expect(PurchaseOrder::find($purchaseOrderID)->sales_order_id)->toBe($firstSO->id);
+});
+
+test('only open and closed POs can be linked', function (string $status) {
+    $basics = linkBasics();
+    $salesOrder = linkSalesOrder($basics, 'SO-1');
+    $purchaseOrderID = linkPurchaseOrder($basics, 'PO-1', $status);
+
+    expect(fn() => app(SalesOrderService::class)->syncPurchaseOrders($salesOrder, [$purchaseOrderID]))
+        ->toThrow(ValidationException::class);
+})->with(['draft', 'cancelled']);
+
+test('the PO options list hides POs claimed by another SO but keeps this SO\'s own', function () {
+    $basics = linkBasics();
+    $firstSO = linkSalesOrder($basics, 'SO-1');
+    $secondSO = linkSalesOrder($basics, 'SO-2');
+    $mine = linkPurchaseOrder($basics, 'PO-1');
+    $theirs = linkPurchaseOrder($basics, 'PO-2');
+    $free = linkPurchaseOrder($basics, 'PO-3');
+    linkPurchaseOrder($basics, 'PO-4', 'draft');
+
+    $service = app(SalesOrderService::class);
+    $service->syncPurchaseOrders($firstSO, [$mine]);
+    $service->syncPurchaseOrders($secondSO, [$theirs]);
+
+    $options = $service->fetchLinkablePurchaseOrders($basics[0], $firstSO->id)->pluck('id')->sort()->values()->all();
+
+    expect($options)->toBe([$mine, $free]);
+});
+
+test('a linked PO sent back to draft stays on its SO when the SO is saved again', function () {
+    $basics = linkBasics();
+    $salesOrder = linkSalesOrder($basics, 'SO-1');
+    $purchaseOrderID = linkPurchaseOrder($basics, 'PO-1');
+
+    $service = app(SalesOrderService::class);
+    $service->syncPurchaseOrders($salesOrder, [$purchaseOrderID]);
+    DB::table('purchase_orders')->where('id', $purchaseOrderID)->update(['status' => 'draft']);
+    $service->syncPurchaseOrders($salesOrder, [$purchaseOrderID]);
+
+    expect(PurchaseOrder::find($purchaseOrderID)->sales_order_id)->toBe($salesOrder->id);
+});
+
+test('cancelling an SO releases its POs', function () {
+    $basics = linkBasics();
+    $salesOrder = linkSalesOrder($basics, 'SO-1', 'draft');
+    $purchaseOrderID = linkPurchaseOrder($basics, 'PO-1');
+
+    app(SalesOrderService::class)->syncPurchaseOrders($salesOrder, [$purchaseOrderID]);
+    app(SalesOrderService::class)->changeSalesOrderStatus($salesOrder->id, 'cancelled');
+
+    expect(PurchaseOrder::find($purchaseOrderID)->sales_order_id)->toBeNull();
+});
+
+test('cancelling a PO takes it off its SO', function () {
+    $basics = linkBasics();
+    $salesOrder = linkSalesOrder($basics, 'SO-1');
+    $purchaseOrderID = linkPurchaseOrder($basics, 'PO-1');
+
+    app(SalesOrderService::class)->syncPurchaseOrders($salesOrder, [$purchaseOrderID]);
+    app(PurchaseOrderService::class)->changePurchaseOrderStatus($purchaseOrderID, 'cancelled');
+
+    expect(PurchaseOrder::find($purchaseOrderID)->sales_order_id)->toBeNull();
+});
+
+test('POs cannot be linked to a cancelled SO', function () {
+    $basics = linkBasics();
+    $salesOrder = linkSalesOrder($basics, 'SO-1', 'cancelled');
+    $purchaseOrderID = linkPurchaseOrder($basics, 'PO-1');
+
+    expect(fn() => app(SalesOrderService::class)->updateLinkedPurchaseOrders($salesOrder->id, [$purchaseOrderID]))
+        ->toThrow(HttpException::class);
+});
+
+test('the link route updates the POs of an open SO', function () {
+    $basics = linkBasics();
+    $salesOrder = linkSalesOrder($basics, 'SO-1');
+    $purchaseOrderID = linkPurchaseOrder($basics, 'PO-1');
+
+    User::find($basics[1])->givePermissionTo(Permission::create(['name' => 'sales.sales-orders.edit', 'guard_name' => 'web']));
+
+    test()->putJson(route('sales.sales_orders.purchase_orders', $salesOrder->id), ['purchase_order_ids' => [$purchaseOrderID]])
+        ->assertOk();
+
+    expect(PurchaseOrder::find($purchaseOrderID)->sales_order_id)->toBe($salesOrder->id);
+});

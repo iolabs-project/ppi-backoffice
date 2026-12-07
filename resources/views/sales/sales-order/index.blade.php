@@ -222,6 +222,11 @@
                                                             <x-misc.icon name="lock" :size="14" stroke="var(--ink-3)" />Tutup SO
                                                         </button>
                                                     </template>
+                                                    <template x-if="row.is_revertable">
+                                                        <button class="action-menu__item" @click.stop="handleStatus(row.id, 'draft')">
+                                                            <x-misc.icon name="chev-left" :size="14" stroke="var(--ink-3)" />Kembalikan ke Draft
+                                                        </button>
+                                                    </template>
                                                 @endif
 
                                                 @if (auth()->user()->can('sales.sales-orders.delete'))
@@ -425,13 +430,21 @@
                 },
 
                 async handleStatus(id, action) {
-                    const verb = action === 'close' ? 'menutup' : 'membuka';
+                    const verb = {
+                        close: 'menutup',
+                        open: 'membuka',
+                        draft: 'mengembalikan ke draft',
+                    }[action];
+                    const text = {
+                        close: 'Sisa barang yang belum dikirim tidak akan diproses lagi.',
+                        draft: 'Uang muka yang sudah diposting akan dibalik dan diposting ulang saat SO dibuka lagi.',
+                    }[action];
                     const result = await Swal.fire({
-                        title: `Apakah Anda yakin ingin ${verb} SO ini?`,
-                        text: action === 'close' ? 'Sisa barang yang belum dikirim tidak akan diproses lagi.' : undefined,
+                        title: action === 'draft' ? `Kembalikan SO ini ke draft?` : `Apakah Anda yakin ingin ${verb} SO ini?`,
+                        text,
                         icon: 'warning',
                         showCancelButton: true,
-                        confirmButtonText: action === 'close' ? 'Ya, tutup' : 'Ya, buka',
+                        confirmButtonText: { close: 'Ya, tutup', open: 'Ya, buka', draft: 'Ya, kembalikan' }[action],
                         cancelButtonText: 'Batal',
                         reverseButtons: true,
                     });

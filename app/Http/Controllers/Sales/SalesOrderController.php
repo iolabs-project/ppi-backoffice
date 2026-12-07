@@ -67,6 +67,7 @@ class SalesOrderController extends Controller
             'salesPersons' => $this->contactService->fetchContactData('employee'),
             'cashBankAccounts' => $this->accountService->fetchAccountData(companyID: $companyID, categoryID: AccountCategoryEnum::CASH_BANK->value),
             'accounts' => $this->accountService->fetchAccountData(companyID: $companyID),
+            'purchaseOrders' => $this->salesOrderService->fetchLinkablePurchaseOrders($companyID),
         ];
         return view('sales.sales-order.create', $data);
     }
@@ -102,6 +103,7 @@ class SalesOrderController extends Controller
                 ['label' => 'Detail'],
             ],
             'salesOrder' => $salesOrder,
+            'purchaseOrders' => $this->salesOrderService->fetchLinkablePurchaseOrders($salesOrder->company_id, $salesOrder->id),
         ];
         return view('sales.sales-order.show', $data);
     }
@@ -142,6 +144,7 @@ class SalesOrderController extends Controller
             'salesPersons' => $this->contactService->fetchContactData('employee'),
             'cashBankAccounts' => $this->accountService->fetchAccountData(companyID: $companyID, categoryID: AccountCategoryEnum::CASH_BANK->value),
             'accounts' => $this->accountService->fetchAccountData(companyID: $companyID),
+            'purchaseOrders' => $this->salesOrderService->fetchLinkablePurchaseOrders($salesOrder->company_id, $salesOrder->id),
         ];
         return view('sales.sales-order.edit', $data);
     }
@@ -196,6 +199,49 @@ class SalesOrderController extends Controller
                 'stack_trace' => $e->getTraceAsString(),
             ]);
             return response()->json(['message' => 'Terjadi kesalahan saat mencoba menutup Pemesanan Penjualan. Silakan coba lagi.'], 500);
+        }
+    }
+
+    public function revertToDraft(int $id)
+    {
+        try {
+            $this->salesOrderService->revertSalesOrderToDraft($id);
+            return response()->json(['message' => 'Pemesanan penjualan berhasil dikembalikan ke draft.']);
+        } catch (ValidationException $e) {
+            return response()->json(['message' => collect($e->errors())->flatten()->first(), 'errors' => $e->errors()], 422);
+        } catch (HttpExceptionInterface $e) {
+            throw $e;
+        } catch (\Exception $e) {
+            Log::error('Error SalesOrderController@revertToDraft: ' . $e->getMessage(), [
+                'exception' => $e,
+                'sales_order_id' => $id,
+                'stack_trace' => $e->getTraceAsString(),
+            ]);
+            return response()->json(['message' => 'Terjadi kesalahan saat mencoba mengembalikan Pemesanan penjualan ke draft. Silakan coba lagi.'], 500);
+        }
+    }
+
+    public function updatePurchaseOrders(Request $request, int $id)
+    {
+        $validated = $request->validate([
+            'purchase_order_ids' => 'nullable|array',
+            'purchase_order_ids.*' => 'integer|distinct|exists:purchase_orders,id',
+        ]);
+
+        try {
+            $this->salesOrderService->updateLinkedPurchaseOrders($id, $validated['purchase_order_ids'] ?? []);
+            return response()->json(['message' => 'PO terkait berhasil diperbarui.']);
+        } catch (ValidationException $e) {
+            return response()->json(['message' => collect($e->errors())->flatten()->first(), 'errors' => $e->errors()], 422);
+        } catch (HttpExceptionInterface $e) {
+            throw $e;
+        } catch (\Exception $e) {
+            Log::error('Error SalesOrderController@updatePurchaseOrders: ' . $e->getMessage(), [
+                'exception' => $e,
+                'sales_order_id' => $id,
+                'stack_trace' => $e->getTraceAsString(),
+            ]);
+            return response()->json(['message' => 'Terjadi kesalahan saat mencoba memperbarui PO terkait. Silakan coba lagi.'], 500);
         }
     }
 

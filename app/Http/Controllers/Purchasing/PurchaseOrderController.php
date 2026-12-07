@@ -198,6 +198,25 @@ class PurchaseOrderController extends Controller
         }
     }
 
+    public function revertToDraft(int $id)
+    {
+        try {
+            $this->purchaseOrderService->revertPurchaseOrderToDraft($id);
+            return response()->json(['message' => 'Pemesanan pembelian berhasil dikembalikan ke draft.']);
+        } catch (ValidationException $e) {
+            return response()->json(['message' => collect($e->errors())->flatten()->first(), 'errors' => $e->errors()], 422);
+        } catch (HttpExceptionInterface $e) {
+            throw $e;
+        } catch (\Exception $e) {
+            Log::error('Error PurchaseOrderController@revertToDraft: ' . $e->getMessage(), [
+                'exception' => $e,
+                'purchase_order_id' => $id,
+                'stack_trace' => $e->getTraceAsString(),
+            ]);
+            return response()->json(['message' => 'Terjadi kesalahan saat mencoba mengembalikan Pemesanan pembelian ke draft. Silakan coba lagi.'], 500);
+        }
+    }
+
     public function cancel(int $id)
     {
         try {

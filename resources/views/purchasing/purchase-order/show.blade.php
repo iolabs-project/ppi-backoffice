@@ -19,10 +19,24 @@
                 <div class="order-sub">
                     Dibuat {{ $purchaseOrder->created_at->translatedFormat('d M Y') }} oleh <span
                         style="font-weight:600;">{{ $purchaseOrder->creator->username }}</span>
+                    @if ($purchaseOrder->salesOrder)
+                        · SO Terkait:
+                        @can('sales.sales-orders.view')
+                            <a href="{{ route('sales.sales_orders.show', $purchaseOrder->salesOrder->id) }}" class="mono"
+                                style="font-weight:600;">{{ $purchaseOrder->salesOrder->number }}</a>
+                        @else
+                            <span class="mono" style="font-weight:600;">{{ $purchaseOrder->salesOrder->number }}</span>
+                        @endcan
+                    @endif
                 </div>
             </div>
             <div class="order-actions">
                 {{-- TODO: Add edit button --}}
+
+                @if (auth()->user()->can('purchasing.purchase-orders.edit') && $purchaseOrder->is_revertable)
+                    <button class="btn btn-ghost" @click="handleRevertToDraft({{ $purchaseOrder->id }})"><x-misc.icon
+                            name="chev-left" :size="14" />Kembalikan ke Draft</button>
+                @endif
 
                 @if (auth()->user()->can('purchasing.purchase-orders.edit') && $purchaseOrder->status === $open)
                     <button class="btn btn-ghost" @click="handleClose({{ $purchaseOrder->id }})"><x-misc.icon name="lock"
@@ -213,6 +227,42 @@
             return {
                 m(v) {
                     return NumberUtils.formatNumericIntoMask(v);
+                },
+
+                async handleRevertToDraft(id) {
+                    const result = await Swal.fire({
+                        title: 'Kembalikan PO ini ke draft?',
+                        text: 'PO dapat diubah kembali. Uang muka yang sudah diposting akan dibalik dan diposting ulang saat PO dibuka lagi.',
+                        icon: 'warning',
+                        showCancelButton: true,
+                        confirmButtonText: 'Ya, kembalikan',
+                        cancelButtonText: 'Batal',
+                        reverseButtons: true,
+                    });
+                    if (!result.isConfirmed) {
+                        return;
+                    }
+
+                    Swal.fire({
+                        title: 'Memproses...',
+                        allowOutsideClick: false,
+                        didOpen: () => Swal.showLoading(),
+                    });
+                    try {
+                        const response = await axios.post(route('purchasings.purchase_orders.draft', id));
+                        Swal.close();
+                        Toast.fire({
+                            icon: 'success',
+                            title: response.data.message
+                        });
+                        window.location.reload();
+                    } catch (error) {
+                        Swal.close();
+                        Toast.fire({
+                            icon: 'error',
+                            title: error.response?.data?.message ?? 'Terjadi kesalahan saat mengembalikan PO ke draft. Silakan coba lagi.'
+                        });
+                    }
                 },
 
                 async handleClose(id) {

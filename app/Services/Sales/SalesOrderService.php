@@ -15,6 +15,7 @@ use App\Models\AccountSetting;
 use App\Models\CashTransaction;
 use App\Models\DeliveryOrder;
 use App\Models\JournalEntry;
+use App\Models\PurchaseOrder;
 use App\Models\SalesInvoice;
 use App\Models\SalesOrder;
 use App\Models\SalesOrderCharge;
@@ -121,7 +122,17 @@ class SalesOrderService
             'customer:id,name,code',
             'warehouse:id,name,code',
             'salesPerson:id,name,code',
-            'creator:id,username'
+            'creator:id,username',
+            'purchaseOrders' => function ($query) {
+                $query->select('id', 'sales_order_id', 'supplier_id', 'number', 'order_date', 'total_amount', 'status')
+                    ->with('supplier:id,name,code')
+                    ->orderBy('order_date')
+                    ->orderBy('id');
+            },
+            'deliveryOrders' => function ($query) {
+                $query->select('id', 'sales_order_id', 'status')
+                    ->where('status', '<>', DeliveryOrderStatus::CANCELLED->value);
+            },
         ])
             ->select(
                 'id',
@@ -228,6 +239,8 @@ class SalesOrderService
                 ]);
             }
 
+            $this->syncPurchaseOrders($form, $request->input('purchase_order_ids', []));
+
             if ($form->status === SalesOrderStatus::OPEN->value) {
                 if ($form->down_payment_account_id && $form->down_payment_amount > 0) {
                     $this->postCashTransaction($form);
@@ -317,6 +330,8 @@ class SalesOrderService
                 ]);
             }
 
+            $this->syncPurchaseOrders($salesOrder, $request->input('purchase_order_ids', []));
+
             if ($salesOrder->status === SalesOrderStatus::OPEN->value) {
                 if ($salesOrder->down_payment_account_id && $salesOrder->down_payment_amount > 0) {
                     $this->postCashTransaction($salesOrder);
@@ -398,8 +413,117 @@ class SalesOrderService
                     ->update(['status' => CashTransactionStatusEnum::CANCELLED->value]);
             }
 
+            // A cancelled SO lets go of its POs so another SO can pick them up
+            if ($status === SalesOrderStatus::CANCELLED->value) {
+                PurchaseOrder::where('sales_order_id', $salesOrder->id)->update(['sales_order_id' => null]);
+            }
+
             $salesOrder->update(['status' => $status]);
         });
+    }
+
+    /**
+     * Open SO back to draft so it can be edited again. Only allowed while no delivery
+     * (and so no invoice) exists; the down payment posted on opening is undone and
+     * posted again when the SO is reopened.
+     */
+    public function revertSalesOrderToDraft(int $id): void
+    {
+        DB::transaction(function () use ($id) {
+            $salesOrder = SalesOrder::lockForUpdate()->findOrFail($id);
+
+            if ($salesOrder->status !== SalesOrderStatus::OPEN->value) {
+                abort(403, "Pemesanan penjualan berstatus {$salesOrder->status}, tidak dapat dikembalikan ke draft.");
+            }
+
+            $hasDeliveries = DeliveryOrder::where('sales_order_id', $salesOrder->id)
+                ->where('status', '<>', DeliveryOrderStatus::CANCELLED->value)
+                ->exists();
+            $hasInvoices = SalesInvoice::where('sales_order_id', $salesOrder->id)
+                ->where('status', '<>', SalesInvoiceStatus::CANCELLED->value)
+                ->exists();
+
+            if ($hasDeliveries || $hasInvoices) {
+                throw ValidationException::withMessages([
+                    'status' => 'SO tidak dapat dikembalikan ke draft karena sudah memiliki pengiriman barang. Batalkan pengiriman terlebih dahulu.',
+                ]);
+            }
+
+            $this->reverseSOJournal($salesOrder);
+            CashTransaction::where('reference_type', SalesOrder::class)
+                ->where('reference_id', $salesOrder->id)
+                ->where('status', CashTransactionStatusEnum::POSTED->value)
+                ->update(['status' => CashTransactionStatusEnum::CANCELLED->value]);
+
+            $salesOrder->update([
+                'status' => SalesOrderStatus::DRAFT->value,
+                'down_payment_remaining_amount' => $salesOrder->down_payment_amount,
+            ]);
+        });
+    }
+
+    /**
+     * Point the given POs at this SO and release the ones no longer picked. A PO can sit on
+     * one SO only, so any PO already claimed by another SO, or not open/closed, is refused.
+     */
+    public function syncPurchaseOrders(SalesOrder $salesOrder, array $purchaseOrderIDs): void
+    {
+        $purchaseOrderIDs = collect($purchaseOrderIDs)->filter()->map(fn($id) => (int) $id)->unique()->values();
+
+        DB::transaction(function () use ($salesOrder, $purchaseOrderIDs) {
+            if ($purchaseOrderIDs->isNotEmpty()) {
+                $linkable = PurchaseOrder::linkableToSalesOrder($salesOrder->company_id, $salesOrder->id)
+                    ->whereIn('id', $purchaseOrderIDs)
+                    ->lockForUpdate()
+                    ->pluck('id');
+
+                $refused = $purchaseOrderIDs->diff($linkable);
+                if ($refused->isNotEmpty()) {
+                    $numbers = PurchaseOrder::whereIn('id', $refused)->pluck('number')->implode(', ');
+                    throw ValidationException::withMessages([
+                        'purchase_order_ids' => "PO {$numbers} tidak dapat dipilih: sudah terhubung ke SO lain atau belum berstatus Open/Closed.",
+                    ]);
+                }
+            }
+
+            PurchaseOrder::where('sales_order_id', $salesOrder->id)
+                ->whereNotIn('id', $purchaseOrderIDs)
+                ->update(['sales_order_id' => null]);
+
+            if ($purchaseOrderIDs->isNotEmpty()) {
+                PurchaseOrder::whereIn('id', $purchaseOrderIDs)->update(['sales_order_id' => $salesOrder->id]);
+            }
+        });
+    }
+
+    // Link POs from the SO detail page, which also works once the SO is open
+    public function updateLinkedPurchaseOrders(int $id, array $purchaseOrderIDs): void
+    {
+        $salesOrder = SalesOrder::findOrFail($id);
+        if ($salesOrder->status === SalesOrderStatus::CANCELLED->value) {
+            abort(403, 'PO tidak dapat dihubungkan ke SO yang sudah dibatalkan.');
+        }
+
+        $this->syncPurchaseOrders($salesOrder, $purchaseOrderIDs);
+    }
+
+    // POs the SO form can offer: open/closed, not claimed by another SO
+    public function fetchLinkablePurchaseOrders(int $companyID, ?int $salesOrderID = null): Collection
+    {
+        return PurchaseOrder::linkableToSalesOrder($companyID, $salesOrderID)
+            ->with('supplier:id,name,code')
+            ->select('id', 'supplier_id', 'sales_order_id', 'number', 'order_date', 'total_amount', 'status')
+            ->orderBy('order_date', 'desc')
+            ->orderBy('id', 'desc')
+            ->get()
+            ->map(fn(PurchaseOrder $po) => [
+                'id' => $po->id,
+                'number' => $po->number,
+                'supplier' => $po->supplier?->name,
+                'order_date' => $po->order_date?->format('d/m/Y'),
+                'total_amount' => $po->total_amount,
+                'status' => $po->status,
+            ]);
     }
 
     public function fetchSOItemsForDeliveryOrder(int $id): Collection
@@ -462,7 +586,12 @@ class SalesOrderService
             ->get();
 
         foreach ($journalEntries as $entry) {
-            if ($entry->status === 'posted') {
+            // An SO sent back to draft already reversed its earlier down payment entry
+            $alreadyReversed = JournalEntry::where('reference_type', JournalEntry::class)
+                ->where('reference_id', $entry->id)
+                ->exists();
+
+            if ($entry->status === 'posted' && !$alreadyReversed) {
                 $this->journalService->reverse(
                     journalEntryID: $entry->id,
                     date: null,

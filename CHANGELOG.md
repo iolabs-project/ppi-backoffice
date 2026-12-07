@@ -1,0 +1,76 @@
+# Changelog
+
+All notable changes to PPI Backoffice are recorded here.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project has no version tags yet, so released entries are grouped by date. New work goes under **Unreleased** until it is merged into `main`.
+
+Each entry should say what changed for the user, plus anything a deployer must do (migrations, permissions, config).
+
+## [Unreleased]
+
+### Added
+- **Link POs to an SO.** An SO can now reference many Purchase Orders, but each PO can belong to only one SO.
+  - SO create/edit has a "PO Terkait" multi-select. It offers Open and Closed POs from the same company that no other SO has taken, plus this SO's own POs.
+  - The SO detail page lists linked POs and has an "Ubah PO" button, so links can still change after the SO is opened.
+  - The PO detail page and PO list show the linked SO number.
+  - The link is a reference only: it does not copy items or check quantities.
+- **Back to Draft for PO and SO.** Any user with the edit permission can send an Open PO/SO back to Draft, as long as it has no goods receipt or delivery that isn't cancelled. The posted down payment is reversed (journal reversed, cash transaction cancelled) and posted again when the document is reopened. The button is on the detail page and in the list row menu.
+
+### Changed
+- Cancelling an SO unlinks its POs, so another SO can pick them.
+- Cancelling a PO removes it from its SO.
+
+### Fixed
+- Cancelling a PO/SO that had been sent back to draft and then reopened no longer fails when reversing its down payment journal. Entries that are already reversed are now skipped.
+
+### Deployment
+- Run the new migration `2026_12_07_000000_add_sales_order_id_to_purchase_orders_table`. It adds a nullable `purchase_orders.sales_order_id` column.
+- New routes use existing permissions, so no permission changes are needed:
+  - `POST purchasings/purchase-orders/{id}/draft` (`purchasing.purchase-orders.edit`)
+  - `POST sales/sales-orders/{id}/draft` (`sales.sales-orders.edit`)
+  - `PUT sales/sales-orders/{id}/purchase-orders` (`sales.sales-orders.edit`)
+
+## 2026-11-16
+
+### Changed
+- Contact and product seeders are disabled.
+
+## 2026-11-09
+
+### Added
+- Neraca (balance sheet) report: period presets and a date range.
+
+### Fixed
+- The native select chevron is now inset from the border.
+
+## 2026-11-04
+
+### Added
+- Stock inventory overview page.
+
+## 2026-11-01
+
+### Changed
+- The UI accent changed from orange to the brand yellow; favicons and the og-image were regenerated to match.
+
+## 2026-10-31
+
+### Added
+- Super Admin can cancel Open SOs/POs, which also cancels their deliveries/goods receipts and invoices.
+- Cancel action on transaction forms.
+
+## 2026-10-30
+
+### Added
+- Contacts can be added directly from transaction forms.
+
+### Changed
+- The payment amount defaults to the remaining amount.
+
+## 2026-10-29
+
+### Added
+- User guide document.
+
+### Fixed
+- Overdue day calculation; legacy services removed.

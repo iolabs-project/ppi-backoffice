@@ -21,6 +21,7 @@ class PurchaseOrder extends Model
         'company_id',
         'supplier_id',
         'warehouse_id',
+        'sales_order_id',
         'number',
         'reference_number',
         'order_date',
@@ -61,6 +62,7 @@ class PurchaseOrder extends Model
         'is_cancellable',
         'is_receivable',
         'is_invoicable',
+        'is_revertable',
     ];
 
     public function getIsCancellableAttribute()
@@ -68,6 +70,18 @@ class PurchaseOrder extends Model
         // Only Super Admin may cancel an open PO; that also cancels its goods receipts and invoices
         return $this->status === PurchaseOrderStatus::DRAFT->value
             || ($this->status === PurchaseOrderStatus::OPEN->value && auth()->user()?->hasRole(RoleEnum::SUPER_ADMIN->value));
+    }
+
+    // An open PO goes back to draft only while nothing has been received against it
+    public function getIsRevertableAttribute()
+    {
+        if ($this->status !== PurchaseOrderStatus::OPEN->value) {
+            return false;
+        }
+
+        return $this->relationLoaded('goodsReceipts')
+            ? $this->goodsReceipts->isEmpty()
+            : !$this->goodsReceipts()->exists();
     }
 
     public function getIsReceivableAttribute()
@@ -100,6 +114,11 @@ class PurchaseOrder extends Model
         return $this->belongsTo(Warehouse::class, 'warehouse_id');
     }
 
+    public function salesOrder()
+    {
+        return $this->belongsTo(SalesOrder::class);
+    }
+
     public function creator()
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -124,6 +143,22 @@ class PurchaseOrder extends Model
             })
                 ->whereNotIn('status', [PurchaseOrderStatus::DRAFT->value, PurchaseOrderStatus::CANCELLED->value]);
         });
+    }
+
+    // Free open/closed POs of the company, plus the ones already on this SO (kept even if sent back to draft)
+    #[Scope]
+    protected function linkableToSalesOrder(Builder $query, int $companyID, ?int $salesOrderID = null): void
+    {
+        $query->where('company_id', $companyID)
+            ->where(function ($q) use ($salesOrderID) {
+                $q->where(function ($q) {
+                    $q->whereNull('sales_order_id')
+                        ->whereIn('status', [PurchaseOrderStatus::OPEN->value, PurchaseOrderStatus::CLOSED->value]);
+                });
+                if ($salesOrderID) {
+                    $q->orWhere('sales_order_id', $salesOrderID);
+                }
+            });
     }
 
     #[Scope]

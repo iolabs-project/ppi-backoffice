@@ -95,7 +95,11 @@
                             <template x-for="row in tableData.data" :key="row.id">
                                 <tr class="row-tap" x-show="filter === 'all' || filter === row.status"
                                     @click="window.location = route('purchasings.purchase_orders.show', row.id)">
-                                    <td class="mono" style="font-weight:600;" x-text="row.number"></td>
+                                    <td class="mono" style="font-weight:600;">
+                                        <div x-text="row.number"></div>
+                                        <div x-show="row.sales_order" style="font-size:11px; font-weight:500; color:var(--ink-4);"
+                                            x-text="'SO: ' + (row.sales_order?.number ?? '')"></div>
+                                    </td>
                                     <td style="color:var(--ink-3);" x-text="DateUtils.formatDate(row.order_date)"></td>
                                     <td style="font-weight:500;" x-text="row.supplier?.name ?? '-'"></td>
                                     <td style="color:var(--ink-3);" x-text="row.warehouse?.name ?? '-'"></td>
@@ -218,6 +222,11 @@
                                                     <template x-if="row.status === '{{ $open }}'">
                                                         <button class="action-menu__item" @click.stop="handleStatus(row.id, 'close')">
                                                             <x-misc.icon name="lock" :size="14" stroke="var(--ink-3)" />Tutup PO
+                                                        </button>
+                                                    </template>
+                                                    <template x-if="row.is_revertable">
+                                                        <button class="action-menu__item" @click.stop="handleStatus(row.id, 'draft')">
+                                                            <x-misc.icon name="chev-left" :size="14" stroke="var(--ink-3)" />Kembalikan ke Draft
                                                         </button>
                                                     </template>
                                                 @endif
@@ -424,13 +433,21 @@
                 },
 
                 async handleStatus(id, action) {
-                    const verb = action === 'close' ? 'menutup' : 'membuka';
+                    const verb = {
+                        close: 'menutup',
+                        open: 'membuka',
+                        draft: 'mengembalikan ke draft',
+                    }[action];
+                    const text = {
+                        close: 'Sisa barang yang belum diterima tidak akan diproses lagi.',
+                        draft: 'Uang muka yang sudah diposting akan dibalik dan diposting ulang saat PO dibuka lagi.',
+                    }[action];
                     const result = await Swal.fire({
-                        title: `Apakah Anda yakin ingin ${verb} PO ini?`,
-                        text: action === 'close' ? 'Sisa barang yang belum diterima tidak akan diproses lagi.' : undefined,
+                        title: action === 'draft' ? `Kembalikan PO ini ke draft?` : `Apakah Anda yakin ingin ${verb} PO ini?`,
+                        text,
                         icon: 'warning',
                         showCancelButton: true,
-                        confirmButtonText: action === 'close' ? 'Ya, tutup' : 'Ya, buka',
+                        confirmButtonText: { close: 'Ya, tutup', open: 'Ya, buka', draft: 'Ya, kembalikan' }[action],
                         cancelButtonText: 'Batal',
                         reverseButtons: true,
                     });

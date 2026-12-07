@@ -47,6 +47,7 @@ class PurchaseOrderService
             'items:id,purchase_order_id,product_id,quantity,received_quantity',
             'warehouse:id,name,code',
             'supplier:id,name,code',
+            'salesOrder:id,number',
             'goodsReceipts' => function ($query) {
                 $query->select('id', 'purchase_order_id', 'status')
                     ->where('status', '<>', GoodsReceiptStatus::CANCELLED->value);
@@ -58,6 +59,7 @@ class PurchaseOrderService
                 'order_date',
                 'supplier_id',
                 'warehouse_id',
+                'sales_order_id',
                 'due_date',
                 'total_amount',
                 'status'
@@ -114,6 +116,7 @@ class PurchaseOrderService
             'supplier:id,name,code',
             'warehouse:id,name,code',
             'creator:id,username',
+            'salesOrder:id,number,status',
             'goodsReceipts' => function ($query) {
                 $query->select('id', 'purchase_order_id', 'status')
                     ->where('status', '<>', GoodsReceiptStatus::CANCELLED->value);
@@ -124,6 +127,7 @@ class PurchaseOrderService
                 'company_id',
                 'supplier_id',
                 'warehouse_id',
+                'sales_order_id',
                 'number',
                 'reference_number',
                 'order_date',
@@ -375,7 +379,51 @@ class PurchaseOrderService
                     ->update(['status' => CashTransactionStatusEnum::CANCELLED->value]);
             }
 
-            $purchaseOrder->update(['status' => $status]);
+            // A cancelled PO is no longer a reference for its SO
+            $attributes = ['status' => $status];
+            if ($status === PurchaseOrderStatus::CANCELLED->value) {
+                $attributes['sales_order_id'] = null;
+            }
+
+            $purchaseOrder->update($attributes);
+        });
+    }
+
+    /**
+     * Open PO back to draft so it can be edited again. Only allowed while no goods receipt
+     * (and so no invoice) exists; the down payment posted on opening is undone and
+     * posted again when the PO is reopened.
+     */
+    public function revertPurchaseOrderToDraft(int $id): void
+    {
+        DB::transaction(function () use ($id) {
+            $purchaseOrder = PurchaseOrder::lockForUpdate()->findOrFail($id);
+
+            if ($purchaseOrder->status !== PurchaseOrderStatus::OPEN->value) {
+                abort(403, "Purchase Order berstatus {$purchaseOrder->status}, tidak dapat dikembalikan ke draft.");
+            }
+
+            $hasReceipts = $purchaseOrder->goodsReceipts()->exists();
+            $hasInvoices = PurchaseInvoice::where('purchase_order_id', $purchaseOrder->id)
+                ->where('status', '<>', PurchaseInvoiceStatus::CANCELLED->value)
+                ->exists();
+
+            if ($hasReceipts || $hasInvoices) {
+                throw ValidationException::withMessages([
+                    'status' => 'PO tidak dapat dikembalikan ke draft karena sudah memiliki penerimaan barang. Batalkan penerimaan terlebih dahulu.',
+                ]);
+            }
+
+            $this->reversePOJournal($purchaseOrder);
+            CashTransaction::where('reference_type', PurchaseOrder::class)
+                ->where('reference_id', $purchaseOrder->id)
+                ->where('status', CashTransactionStatusEnum::POSTED->value)
+                ->update(['status' => CashTransactionStatusEnum::CANCELLED->value]);
+
+            $purchaseOrder->update([
+                'status' => PurchaseOrderStatus::DRAFT->value,
+                'down_payment_remaining_amount' => $purchaseOrder->down_payment_amount,
+            ]);
         });
     }
 
@@ -437,7 +485,12 @@ class PurchaseOrderService
             ->get();
 
         foreach ($journalEntries as $entry) {
-            if ($entry->status === 'posted') {
+            // A PO sent back to draft already reversed its earlier down payment entry
+            $alreadyReversed = JournalEntry::where('reference_type', JournalEntry::class)
+                ->where('reference_id', $entry->id)
+                ->exists();
+
+            if ($entry->status === 'posted' && !$alreadyReversed) {
                 $this->journalService->reverse(
                     journalEntryID: $entry->id,
                     date: null,

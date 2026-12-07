@@ -58,6 +58,7 @@ class SalesOrderFormRequest extends FormRequest
             'tax_percentage' => 'nullable|numeric|between:0,100',
             'note' => 'nullable|string|max:1000',
             'status' => 'required|in:' . SalesOrderStatus::DRAFT->value . ',' . SalesOrderStatus::OPEN->value,
+            ...$this->purchaseOrderRules(),
         ];
     }
 
@@ -98,6 +99,16 @@ class SalesOrderFormRequest extends FormRequest
             'charges.*.account_id' => 'required_with:charges.*.amount|exists:chart_of_accounts,id',
             'charges.*.description' => 'nullable|string|max:1000',
             'charges.*.amount' => 'required_with:charges.*.account_id|numeric|min:0',
+            ...$this->purchaseOrderRules(),
+        ];
+    }
+
+    // Linked POs are only a reference; the service checks each one is still free to link
+    private function purchaseOrderRules(): array
+    {
+        return [
+            'purchase_order_ids' => 'nullable|array',
+            'purchase_order_ids.*' => 'integer|distinct|exists:purchase_orders,id',
         ];
     }
 
