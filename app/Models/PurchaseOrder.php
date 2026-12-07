@@ -161,6 +161,22 @@ class PurchaseOrder extends Model
             });
     }
 
+    // Not cancelled and pointing at an SO
+    #[Scope]
+    protected function linkedToSalesOrder(Builder $query): void
+    {
+        $query->whereNotNull('sales_order_id')
+            ->where('status', '<>', PurchaseOrderStatus::CANCELLED->value);
+    }
+
+    // Open/closed POs that could be linked but have no SO yet
+    #[Scope]
+    protected function awaitingSalesOrder(Builder $query): void
+    {
+        $query->whereNull('sales_order_id')
+            ->whereIn('status', [PurchaseOrderStatus::OPEN->value, PurchaseOrderStatus::CLOSED->value]);
+    }
+
     #[Scope]
     protected function receivable(Builder $query): void
     {

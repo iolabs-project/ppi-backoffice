@@ -161,3 +161,26 @@ test('the link route updates the POs of an open SO', function () {
 
     expect(PurchaseOrder::find($purchaseOrderID)->sales_order_id)->toBe($salesOrder->id);
 });
+
+test('the PO list counts linked and unlinked POs and filters by them', function () {
+    $basics = linkBasics();
+    $salesOrder = linkSalesOrder($basics, 'SO-1');
+    $linked = linkPurchaseOrder($basics, 'PO-1');
+    $unlinkedOpen = linkPurchaseOrder($basics, 'PO-2');
+    $unlinkedClosed = linkPurchaseOrder($basics, 'PO-3', 'closed');
+    linkPurchaseOrder($basics, 'PO-4', 'draft');
+    linkPurchaseOrder($basics, 'PO-5', 'cancelled');
+    app(SalesOrderService::class)->syncPurchaseOrders($salesOrder, [$linked]);
+
+    User::find($basics[1])->givePermissionTo(Permission::create(['name' => 'purchasing.purchase-orders.view', 'guard_name' => 'web']));
+    $url = route('purchasings.purchase_orders.datatable');
+
+    $response = test()->getJson($url . '?with_link_stats=1')->assertOk();
+    expect($response->json('link_stats'))->toBe(['linked' => 1, 'unlinked' => 2, 'total' => 3])
+        ->and($response->json('total'))->toBe(5);
+
+    expect(collect(test()->getJson($url . '?link=linked')->json('data'))->pluck('id')->all())->toBe([$linked])
+        ->and(collect(test()->getJson($url . '?link=unlinked')->json('data'))->pluck('id')->sort()->values()->all())
+        ->toBe([$unlinkedOpen, $unlinkedClosed])
+        ->and(test()->getJson($url)->json('link_stats'))->toBeNull();
+});

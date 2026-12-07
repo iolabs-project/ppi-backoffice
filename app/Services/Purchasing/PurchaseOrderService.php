@@ -68,6 +68,54 @@ class PurchaseOrderService
             ->withSum('items as total_received_quantity', 'received_quantity')
             ->withSum('items as total_invoiced_quantity', 'invoiced_quantity');
 
+        $this->applySearchAndDateFilters($query, $request);
+
+        if ($request->filled('status') && $request->input('status') !== 'all') {
+            $query->where('status', $request->input('status'));
+        }
+
+        if ($request->input('link') === 'linked') {
+            $query->linkedToSalesOrder();
+        } elseif ($request->input('link') === 'unlinked') {
+            $query->awaitingSalesOrder();
+        }
+
+        if ($request->filled('is_receivable') && $request->input('is_receivable')){
+            $query->receivable();
+        }
+
+        if ($request->filled('is_invoicable') && $request->input('is_invoicable')){
+            $query->invoicable();
+        }
+
+        $query = $query->orderBy('order_date', 'desc')->orderBy('id', 'desc')->paginate($request->input('per_page', 10));
+        return $query;
+    }
+
+    /**
+     * How many POs in the list are linked to an SO and how many still wait for one. Follows the
+     * search and date filters but not the status/link filters, so the cards stay a fixed overview.
+     */
+    public function fetchSalesOrderLinkStats(Request $request): array
+    {
+        $count = function (string $scope) use ($request) {
+            $query = PurchaseOrder::query()->{$scope}();
+            $this->applySearchAndDateFilters($query, $request);
+            return $query->count();
+        };
+
+        $linked = $count('linkedToSalesOrder');
+        $unlinked = $count('awaitingSalesOrder');
+
+        return [
+            'linked' => $linked,
+            'unlinked' => $unlinked,
+            'total' => $linked + $unlinked,
+        ];
+    }
+
+    private function applySearchAndDateFilters($query, Request $request): void
+    {
         if ($request->filled('search')) {
             $search = $request->input('search');
             $query->where(function ($q) use ($search) {
@@ -81,18 +129,6 @@ class PurchaseOrderService
             });
         }
 
-        if ($request->filled('status') && $request->input('status') !== 'all') {
-            $query->where('status', $request->input('status'));
-        }
-
-        if ($request->filled('is_receivable') && $request->input('is_receivable')){
-            $query->receivable();
-        }
-
-        if ($request->filled('is_invoicable') && $request->input('is_invoicable')){
-            $query->invoicable();
-        }
-
         if ($request->filled('start_date')) {
             $query->where('order_date', '>=', $request->input('start_date'));
         }
@@ -100,9 +136,6 @@ class PurchaseOrderService
         if ($request->filled('end_date')) {
             $query->where('order_date', '<=', $request->input('end_date'));
         }
-
-        $query = $query->orderBy('order_date', 'desc')->orderBy('id', 'desc')->paginate($request->input('per_page', 10));
-        return $query;
     }
 
     public function fetchPurchaseOrderByID(int $id): ?PurchaseOrder

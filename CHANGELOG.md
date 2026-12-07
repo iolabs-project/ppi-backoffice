@@ -8,7 +8,12 @@ Each entry should say what changed for the user, plus anything a deployer must d
 
 ## [Unreleased]
 
-_Nothing yet._
+### Added
+- **SO link overview on the Purchase Order list.**
+  - Three stat cards sit above the list: "PO Aktif", "Terhubung ke SO" (with the share of active POs) and "Belum Terhubung" (Open/Closed POs with no SO).
+  - The counts follow the search and date filters. Clicking a card filters the list.
+  - A new "SO Terkait" column shows a green chip with the SO number, or an amber "Belum terhubung" chip for Open/Closed POs with no SO.
+  - The Excel export follows the card filter and includes the SO column.
 
 ## 2026-12-07
 
