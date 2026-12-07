@@ -8,7 +8,11 @@ Each entry should say what changed for the user, plus anything a deployer must d
 
 ## [Unreleased]
 
-Branch `revision/form-status`: commits `72a4013` and `6fba754`.
+_Nothing yet._
+
+## 2026-12-07
+
+Merged from `revision/form-status` (commits `72a4013`, `6fba754`, `b621eaf`).
 
 ### Added
 - **Link POs to an SO.** An SO can now reference many Purchase Orders, but each PO can belong to only one SO.
