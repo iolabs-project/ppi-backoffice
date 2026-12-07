@@ -8,6 +8,8 @@ Each entry should say what changed for the user, plus anything a deployer must d
 
 ## [Unreleased]
 
+Branch `revision/form-status`: commits `72a4013` and `6fba754`.
+
 ### Added
 - **Link POs to an SO.** An SO can now reference many Purchase Orders, but each PO can belong to only one SO.
   - SO create/edit has a "PO Terkait" multi-select. It offers Open and Closed POs from the same company that no other SO has taken, plus this SO's own POs.
@@ -19,6 +21,7 @@ Each entry should say what changed for the user, plus anything a deployer must d
 ### Changed
 - Cancelling an SO unlinks its POs, so another SO can pick them.
 - Cancelling a PO removes it from its SO.
+- `graphify-out/` is no longer tracked in git (now in `.gitignore`). Rebuild the knowledge graph locally with `graphify update .`.
 
 ### Fixed
 - Cancelling a PO/SO that had been sent back to draft and then reopened no longer fails when reversing its down payment journal. Entries that are already reversed are now skipped.
