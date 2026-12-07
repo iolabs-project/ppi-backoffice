@@ -8,7 +8,19 @@ Each entry should say what changed for the user, plus anything a deployer must d
 
 ## [Unreleased]
 
+_Nothing yet._
+
+## 2026-12-07
+
+Commits `72a4013`, `6fba754` and `b621eaf` (merged from `revision/form-status`), plus `dcc5510` and `38f1165` on `main`.
+
 ### Added
+- **Link POs to an SO.** An SO can now reference many Purchase Orders, but each PO can belong to only one SO.
+  - SO create/edit has a "PO Terkait" multi-select. It offers Open and Closed POs from the same company that no other SO has taken, plus this SO's own POs.
+  - The SO detail page lists linked POs and has an "Ubah PO" button, so links can still change after the SO is opened.
+  - The PO detail page shows the linked SO number.
+  - The link is a reference only: it does not copy items or check quantities.
+- **Back to Draft for PO and SO.** Any user with the edit permission can send an Open PO/SO back to Draft, as long as it has no goods receipt or delivery that isn't cancelled. The posted down payment is reversed (journal reversed, cash transaction cancelled) and posted again when the document is reopened. The button is on the detail page and in the list row menu.
 - **SO link overview on the Purchase Order list.**
   - Three stat cards sit above the list: "PO Aktif", "Terhubung ke SO" (with the share of active POs) and "Belum Terhubung" (Open/Closed POs with no SO).
   - The counts follow the search and date filters. Clicking a card filters the list.
@@ -18,18 +30,6 @@ Each entry should say what changed for the user, plus anything a deployer must d
   - A new "PO Terkait" column shows the PO number when one PO is linked, or "N PO" when there are several (hover to see all the numbers). SOs with no PO show "-".
   - The list search also matches linked PO numbers.
   - The Excel export lists the linked PO numbers.
-
-## 2026-12-07
-
-Merged from `revision/form-status` (commits `72a4013`, `6fba754`, `b621eaf`).
-
-### Added
-- **Link POs to an SO.** An SO can now reference many Purchase Orders, but each PO can belong to only one SO.
-  - SO create/edit has a "PO Terkait" multi-select. It offers Open and Closed POs from the same company that no other SO has taken, plus this SO's own POs.
-  - The SO detail page lists linked POs and has an "Ubah PO" button, so links can still change after the SO is opened.
-  - The PO detail page and PO list show the linked SO number.
-  - The link is a reference only: it does not copy items or check quantities.
-- **Back to Draft for PO and SO.** Any user with the edit permission can send an Open PO/SO back to Draft, as long as it has no goods receipt or delivery that isn't cancelled. The posted down payment is reversed (journal reversed, cash transaction cancelled) and posted again when the document is reopened. The button is on the detail page and in the list row menu.
 
 ### Changed
 - Cancelling an SO unlinks its POs, so another SO can pick them.
