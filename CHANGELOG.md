@@ -14,6 +14,10 @@ Each entry should say what changed for the user, plus anything a deployer must d
   - The counts follow the search and date filters. Clicking a card filters the list.
   - A new "SO Terkait" column shows a green chip with the SO number, or an amber "Belum terhubung" chip for Open/Closed POs with no SO.
   - The Excel export follows the card filter and includes the SO column.
+- **Linked POs on the Sales Order list.**
+  - A new "PO Terkait" column shows the PO number when one PO is linked, or "N PO" when there are several (hover to see all the numbers). SOs with no PO show "-".
+  - The list search also matches linked PO numbers.
+  - The Excel export lists the linked PO numbers.
 
 ## 2026-12-07
 

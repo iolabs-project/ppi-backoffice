@@ -54,6 +54,9 @@ class SalesOrderService
                 $query->select('id', 'sales_order_id', 'status')
                     ->where('status', '<>', DeliveryOrderStatus::CANCELLED->value);
             },
+            'purchaseOrders' => function ($query) {
+                $query->select('id', 'sales_order_id', 'number')->orderBy('number');
+            },
         ])
             ->select(
                 'id',
@@ -82,6 +85,9 @@ class SalesOrderService
                     })
                     ->orWhereHas('salesPerson', function ($q) use ($search) {
                         $q->where('name', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('purchaseOrders', function ($q) use ($search) {
+                        $q->where('number', 'like', "%{$search}%");
                     });
             });
         }

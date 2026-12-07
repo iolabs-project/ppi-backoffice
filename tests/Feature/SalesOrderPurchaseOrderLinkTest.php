@@ -184,3 +184,21 @@ test('the PO list counts linked and unlinked POs and filters by them', function 
         ->toBe([$unlinkedOpen, $unlinkedClosed])
         ->and(test()->getJson($url)->json('link_stats'))->toBeNull();
 });
+
+test('the SO list returns each SO\'s linked POs and can be searched by PO number', function () {
+    $basics = linkBasics();
+    $withPOs = linkSalesOrder($basics, 'SO-1');
+    linkSalesOrder($basics, 'SO-2');
+    $first = linkPurchaseOrder($basics, 'PO-A1');
+    $second = linkPurchaseOrder($basics, 'PO-B2');
+    app(SalesOrderService::class)->syncPurchaseOrders($withPOs, [$first, $second]);
+
+    User::find($basics[1])->givePermissionTo(Permission::create(['name' => 'sales.sales-orders.view', 'guard_name' => 'web']));
+    $url = route('sales.sales_orders.datatable');
+
+    $rows = collect(test()->getJson($url)->assertOk()->json('data'))->keyBy('number');
+    expect(collect($rows['SO-1']['purchase_orders'])->pluck('number')->all())->toBe(['PO-A1', 'PO-B2'])
+        ->and($rows['SO-2']['purchase_orders'])->toBe([]);
+
+    expect(collect(test()->getJson($url . '?search=PO-B2')->json('data'))->pluck('number')->all())->toBe(['SO-1']);
+});
