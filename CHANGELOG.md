@@ -9,6 +9,12 @@ Each entry should say what changed for the user, plus anything a deployer must d
 ## [Unreleased]
 
 ### Fixed
+- **HPP correction when a purchase invoice is opened.**
+  - A partial invoice no longer lowers the batch cost. Before, invoicing 4 of 10 units at the receipt price could turn the cost negative.
+  - Units sold before the invoice keep their share of a price change, so the stock left gets the invoiced price instead of more.
+  - Opening an invoice for a batch that was already sold out no longer fails with a division-by-zero error.
+  - A price change on one product no longer changes the cost of other products on the same invoice. Header discount is shared by line value and inventory costs by quantity.
+  - Batches corrected before this fix keep their current cost. Check any batch from a partial invoice if its HPP looks wrong.
 - **Row "⋯" menus on phones.**
   - On iPhone Safari, tapping "⋯" in a list (SO, PO, delivery, invoices, payables, receivables, expenses, cash) did nothing: the menu opened but iOS clipped it inside the table's sideways scroll area.
   - A menu that doesn't fit below its row now opens above it, stays inside the screen, and scrolls when it fits neither way, so no option is cut off.

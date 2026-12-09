@@ -247,7 +247,7 @@ Draft → Open → Partial / Paid / Cancelled
 | `generatePurchaseInvoiceNumber()` | Generates unique PI number |
 | `fetchPurchaseInvoiceTableData(Request)` | Paginated list with search/filter |
 | `storePurchaseInvoice(Request)` | Creates PI from PO (draft status); copies payment_terms, discount/tax percentages |
-| `updatePurchaseInvoice(Request, int)` | Updates PI + items + costs (delete all + recreate); if status=OPEN: increments PO invoiced_quantity, decrements down_payment_remaining_amount |
+| `updatePurchaseInvoice(Request, int)` | Updates PI + items + costs (delete all + recreate); if status=OPEN: increments PO invoiced_quantity, decrements down_payment_remaining_amount, corrects batch HPP via `InventoryService::updateUnitCostFromPI()` |
 | `fetchPurchaseInvoiceByID(int)` | Full PI with items, costs, purchaseOrder, GR item references |
 | `cancelPurchaseInvoice(int)` | Cancels PI; validates allowed status (Draft or Open with no payments), reverses PO invoiced_quantity & restores down_payment_remaining_amount |
 
@@ -388,6 +388,15 @@ Older ERP-style routes under `/pembelian` prefix using `ErpDataService`:
 7. **PI Status Effects on OPEN**:
    - Increments `PurchaseOrderItem.invoiced_quantity` for each item
    - Decrements `PurchaseOrder.down_payment_remaining_amount` by down_payment_amount
+   - Corrects batch HPP (`InventoryService::updateUnitCostFromPI($pi)`), per PI line against its own GR line:
+     ```
+     invoicedUnitCost = (lineTotal − headerDiscount × lineTotal/subtotal + inventoryCosts × qty/totalQty) / qty
+     valueChange      = qty × (invoicedUnitCost − goods_receipt_items.unit_cost)
+     batch.unit_cost += valueChange / batch.initial_quantity
+     ```
+     - Spread over every unit received, so partial invoices add up and sold units keep their share
+     - Writes a `cost_adjustment` transaction per warehouse still holding the batch and recalculates the moving average
+     - The share of sold units is not journaled yet, and cancelling the PI does not reverse the correction
 8. **Cancellation Rules**:
    - PO: Draft → Cancelled needs `purchasing.purchase-orders.delete`. Open → Cancelled is Super Admin only
      - Refused while any PI has a payment (void the payments first)

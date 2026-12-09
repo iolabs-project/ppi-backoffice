@@ -612,25 +612,51 @@ class InventoryService
         ]);
     }
 
-    public function updateUnitCostFromPI(PurchaseInvoice $pi, Collection $piItems, float $newInventoryValue, float $totalQty): void
+    // Corrects each received batch to the price the supplier actually invoiced.
+    // Each PI line is compared with its own GR line, so a partial invoice, stock already sold,
+    // or another product on the same invoice can't skew the result.
+    public function updateUnitCostFromPI(PurchaseInvoice $pi): void
     {
-        $grItemIDs = $piItems->pluck('goods_receipt_item_id')->toArray();
-        $oldBatches = ProductBatch::with('productBatchStocks')
+        $pi->load(['items.goodsReceiptItem:id,unit_cost', 'costs']);
+        $items = $pi->items->filter(fn($item) => (float) $item->quantity > 0 && $item->goodsReceiptItem);
+        if ($items->isEmpty()) {
+            return;
+        }
+
+        // Header discount is shared by line value and inventory costs by quantity, the same way the GR shares its costs
+        $subtotal = (float) $items->sum('total_amount');
+        $totalQty = (float) $items->sum('quantity');
+        $headerDiscount = (float) $pi->discount_amount;
+        $inventoryCost = (float) $pi->costs->where('is_inventory_cost', true)->sum('amount');
+
+        // Total value change per GR line: invoiced quantity × (invoiced cost per unit − cost booked at receipt)
+        $valueChangeByGRItem = [];
+        foreach ($items as $item) {
+            $qty = (float) $item->quantity;
+            $lineTotal = (float) $item->total_amount;
+            $lineNet = $lineTotal
+                - ($subtotal > 0 ? $headerDiscount * $lineTotal / $subtotal : 0)
+                + ($totalQty > 0 ? $inventoryCost * $qty / $totalQty : 0);
+            $invoicedUnitCost = $lineNet / $qty;
+            $grItemID = $item->goods_receipt_item_id;
+            $valueChangeByGRItem[$grItemID] = ($valueChangeByGRItem[$grItemID] ?? 0)
+                + $qty * ($invoicedUnitCost - (float) $item->goodsReceiptItem->unit_cost);
+        }
+
+        $batches = ProductBatch::with('productBatchStocks')
             ->where('company_id', $pi->company_id)
-            ->whereIn('goods_receipt_item_id', $grItemIDs)
+            ->whereIn('goods_receipt_item_id', array_keys($valueChangeByGRItem))
             ->get();
 
-        $oldInventoryValue = 0;
-        foreach ($oldBatches as $batch) {
-            $oldInventoryValue += $batch->productBatchStocks->sum('quantity') * $batch->unit_cost;
-        }
-        $valueDifference = $newInventoryValue - $oldInventoryValue;
+        foreach ($batches as $batch) {
+            $valueChange = $valueChangeByGRItem[$batch->goods_receipt_item_id];
+            $receivedQty = (float) $batch->initial_quantity;
+            if (abs($valueChange) < 0.000001 || $receivedQty <= 0) {
+                continue;
+            }
 
-        foreach ($oldBatches as $batch) {
-            $batchQty = $batch->productBatchStocks->sum('quantity');
-            $ratio = $batchQty / $totalQty;
-            $adjustment = ($valueDifference * $ratio) / $batchQty;
-            $unitCost = $batch->unit_cost + $adjustment;
+            // Spread over every unit received, so units already sold keep their share instead of pushing it onto the stock left
+            $unitCost = $batch->unit_cost + $valueChange / $receivedQty;
             $batch->update(['unit_cost' => $unitCost]);
 
             foreach ($batch->productBatchStocks as $stock) {
@@ -640,6 +666,7 @@ class InventoryService
 
                 $latestTransaction = InventoryTransaction::where('company_id', $batch->company_id)
                     ->where('product_id', $batch->product_id)
+                    ->where('product_batch_id', $batch->id)
                     ->where('warehouse_id', $stock->warehouse_id)
                     ->orderByDesc('transaction_date')
                     ->orderByDesc('id')
@@ -657,7 +684,7 @@ class InventoryService
                     'stock_before' => $latestTransaction ? $latestTransaction->stock_after : 0,
                     'stock_after' => $latestTransaction ? $latestTransaction->stock_after : 0,
                     'reference_type' => PurchaseInvoice::class,
-                    'reference_id' => $pi->id, // You can set this to a relevant ID if needed
+                    'reference_id' => $pi->id,
                     'transaction_date' => now(),
                     'note' => 'Penyesuaian HPP dari PI #' . $pi->number,
                 ]);

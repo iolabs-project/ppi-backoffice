@@ -142,7 +142,6 @@ class PurchaseInvoiceService
             $discountAmount = DocumentTotals::percentOf($subtotal, $request->discount_percentage);
             $taxAmount = DocumentTotals::percentOf($subtotal - $discountAmount, $request->tax_percentage);
             $downpaymentAmount = $request->input('down_payment_amount', 0);
-            $inventoryValue = $subtotal - $discountAmount;
 
             if ($request->status === PurchaseInvoiceStatus::OPEN->value) {
                 $this->validateOpenInvoice($purchaseInvoice, $detailsCollection, (float) $downpaymentAmount);
@@ -180,20 +179,15 @@ class PurchaseInvoiceService
                     'is_inventory_cost' => $cost['is_inventory_cost'] ?? false,
                     'amount' => $cost['amount'],
                 ]);
-
-                if ($cost['is_inventory_cost'] ?? false) {
-                    $inventoryValue += $cost['amount'];
-                }
             }
 
             // Create new items
-            $piItems = collect();
             foreach ($request->details as $detail) {
                 // Rows the user added but never picked a product for are left out instead of failing the insert
                 if (empty($detail['goods_receipt_item_id'])) {
                     continue;
                 }
-                $item = PurchaseInvoiceItem::create([
+                PurchaseInvoiceItem::create([
                     'purchase_invoice_id' => $purchaseInvoice->id,
                     'goods_receipt_item_id' => $detail['goods_receipt_item_id'],
                     'purchase_order_item_id' => $detail['purchase_order_item_id'],
@@ -205,7 +199,6 @@ class PurchaseInvoiceService
                     'discount_amount' => DocumentTotals::lineDiscount($detail['quantity'], $detail['unit_price'], $detail['discount_percentage'] ?? 0),
                     'total_amount' => DocumentTotals::lineTotal($detail['quantity'], $detail['unit_price'], $detail['discount_percentage'] ?? 0),
                 ]);
-                $piItems->push($item);
 
                 if ($request->status === PurchaseInvoiceStatus::OPEN->value) {
                     $this->purchaseOrderService->updateInvoicedQuantity(
@@ -216,12 +209,7 @@ class PurchaseInvoiceService
             }
 
             if ($request->status === PurchaseInvoiceStatus::OPEN->value) {
-                $this->inventoryService->updateUnitCostFromPI(
-                    pi: $purchaseInvoice,
-                    piItems: $piItems,
-                    newInventoryValue: $inventoryValue,
-                    totalQty: $detailsCollection->sum('quantity')
-                );
+                $this->inventoryService->updateUnitCostFromPI($purchaseInvoice);
 
                 $this->purchaseOrderService->decrementDownPaymentRemainingAmount(
                     purchaseOrderID: $purchaseInvoice->purchase_order_id,
