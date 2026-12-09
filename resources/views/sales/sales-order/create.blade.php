@@ -36,7 +36,7 @@
                         discount_percentage: null,
                         discount_amount: null,
                         total_amount: null,
-                        average_unit_cost: null,
+                        estimated_unit_cost: null,
                     }],
                 },
                 // Customer Options
@@ -72,7 +72,7 @@
                         discount_percentage: null,
                         discount_amount: null,
                         total_amount: null,
-                        average_unit_cost: null,
+                        estimated_unit_cost: null,
                     });
                 },
                 deleteInventory(index) {
@@ -137,7 +137,7 @@
                     item.product_id = product.id;
                     item.code = product.code;
                     item.unit = product.unit_symbol;
-                    item.average_unit_cost = product.average_unit_cost;
+                    item.estimated_unit_cost = product.projected_unit_cost;
                 },
                 addCharge() {
                     this.formData.charges.push({
@@ -173,8 +173,13 @@
                     return this.formData.charges.reduce((sum, c) => sum + this.n(c.amount), 0);
                 },
                 estimatedCOGS() {
+                    // Projected HPP: stock on hand plus Open POs still to arrive, so goods not in stock yet still have a cost
                     return this.formData.details.reduce((sum, d) => sum + (this.n(d.quantity) * (Number(d
-                        .average_unit_cost) || 0)), 0);
+                        .estimated_unit_cost) || 0)), 0);
+                },
+                // Lines with neither stock nor an Open PO have no cost, which makes the margin look too high
+                linesWithoutCost() {
+                    return this.formData.details.filter(d => d.product_id && !(Number(d.estimated_unit_cost) > 0)).length;
                 },
                 estimatedRevenue() {
                     return this.n(this.formData.subtotal) - this.n(this.formData.discount_amount) + this.chargesTotal();
@@ -204,7 +209,7 @@
                                 discount_percentage: null,
                                 discount_amount: null,
                                 total_amount: null,
-                                average_unit_cost: null,
+                                estimated_unit_cost: null,
                             }];
                         }
                         this.formData.warehouse_id = this.warehouseSelected.id;
@@ -288,7 +293,7 @@
                     // so the margin estimate stays conservative
                     const byId = {};
                     products.forEach(p => {
-                        if (!byId[p.id] || Number(p.average_unit_cost) > Number(byId[p.id].average_unit_cost)) {
+                        if (!byId[p.id] || Number(p.projected_unit_cost) > Number(byId[p.id].projected_unit_cost)) {
                             byId[p.id] = p;
                         }
                     });
@@ -772,7 +777,7 @@
                                 x-text="NumberUtils.formatNumericIntoMask(Math.round(estimatedRevenue()))"></span>
                         </div>
                         <div style="display:flex; justify-content:space-between; font-size:12px; padding:3px 0;">
-                            <span style="color:var(--ink-3);">Estimasi HPP (Customer)</span>
+                            <span style="color:var(--ink-3);">Estimasi HPP</span>
                             <span class="num"
                                 x-text="NumberUtils.formatNumericIntoMask(Math.round(estimatedCOGS()))"></span>
                         </div>
@@ -792,8 +797,11 @@
                             <span class="num" x-text="estimatedMargin().toFixed(2) + '%'"></span>
                         </div>
                         <div style="font-size:10px; color:var(--ink-4); margin-top:6px;">
-                            Profit preview adalah estimasi. Nilai akan berubah sesuai item, biaya tambahan, atau biaya
-                            internal.
+                            Profit preview adalah estimasi. HPP memakai proyeksi: stok gudang ditambah PO Open yang
+                            belum diterima. HPP sebenarnya diambil dari batch yang dikirim.
+                        </div>
+                        <div x-show="linesWithoutCost() > 0" style="font-size:11px; color:var(--bad); margin-top:4px;"
+                            x-text="linesWithoutCost() + ' produk belum punya stok maupun PO Open, sehingga HPP-nya 0 dan margin terlalu tinggi.'">
                         </div>
                     </div>
                 </div>

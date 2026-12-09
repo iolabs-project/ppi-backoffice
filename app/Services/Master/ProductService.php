@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\ProductBatch;
 use App\Models\ProductCategory;
 use App\Services\NumberingService;
+use App\Services\ProjectedCostService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -57,6 +58,12 @@ class ProductService
             ->whereNull('products.deleted_at')
             ->whereNull('warehouses.deleted_at')
             ->get();
+
+        // HPP once stock on hand and every Open PO have arrived; a product with no stock still gets its incoming PO cost
+        $projection = app(ProjectedCostService::class)->fetchProjectionByWarehouse($companyID);
+        $data->each(function ($row) use ($projection) {
+            $row->projected_unit_cost = (float) ($projection->get($row->id . '-' . $row->warehouse_id)['projected_unit_cost'] ?? $row->average_unit_cost);
+        });
 
         return $data;
     }

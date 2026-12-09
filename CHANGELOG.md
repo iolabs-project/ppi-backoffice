@@ -16,6 +16,7 @@ Each entry should say what changed for the user, plus anything a deployer must d
   - **Product page:** a new "HPP & Proyeksi" section shows current HPP, incoming qty, projected HPP, the per-warehouse figures and the Open POs behind it.
   - **PO form:** under each line's Est. HPP, "HPP gudang X → Y" shows the selected warehouse's HPP now and after this PO and the other Open POs arrive. Hover for the breakdown.
   - Nothing is stored: stock, batches and journals are untouched.
+- **Projected HPP in the SO Profit Preview.** "Estimasi HPP" now uses projected HPP (stock on hand plus Open POs still to arrive) instead of current HPP, so an SO for goods not yet in stock no longer shows HPP 0 and a 100% margin. A line with neither stock nor an Open PO is called out under the preview. It is only an estimate: the HPP actually booked still comes from the batch delivered.
 - **Reference number on every document detail page.** PO, Penerimaan Barang, Tagihan Pembelian, SO, Pengiriman and Tagihan Penjualan detail pages show "No. Referensi" next to the date ("-" when empty).
 - **Reference number on every document list.** PO, Penerimaan Barang, Tagihan Pembelian, SO, Pengiriman and Tagihan Penjualan lists have a "No. Referensi" column, the search matches it, and the Excel export includes it.
 - **Nomor Transportasi on goods receipts, one product per receipt.**

@@ -175,3 +175,17 @@ test('product page shows current and projected HPP with the open POs behind it',
         ->assertSee('1,100.00')
         ->assertSee('PO-1');
 });
+
+test('the SO product list carries projected HPP, so a warehouse with only an Open PO still has a cost', function () {
+    $f = projectionBasics();
+    projectionPO($f, ['number' => 'PO-1', 'warehouse' => $f['g1'], 'quantity' => 10, 'price' => 2000]);
+    projectionPO($f, ['number' => 'PO-2', 'warehouse' => $f['g2'], 'quantity' => 5, 'price' => 1500]);
+
+    $rows = app(\App\Services\Master\ProductService::class)->fetchProductDataWithUnitCost($f['companyID'])->keyBy('warehouse_id');
+
+    // G1: 10 on hand at 1,000 plus 10 incoming at 2,000; G2: nothing on hand, 5 incoming at 1,500
+    expect((float) $rows[$f['g1']]->average_unit_cost)->toBe(1000.0)
+        ->and($rows[$f['g1']]->projected_unit_cost)->toBe(1500.0)
+        ->and((float) $rows[$f['g2']]->average_unit_cost)->toBe(0.0)
+        ->and($rows[$f['g2']]->projected_unit_cost)->toBe(1500.0);
+});
