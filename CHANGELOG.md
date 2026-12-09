@@ -8,7 +8,11 @@ Each entry should say what changed for the user, plus anything a deployer must d
 
 ## [Unreleased]
 
-_Nothing yet._
+### Fixed
+- **Row "⋯" menus on phones.**
+  - On iPhone Safari, tapping "⋯" in a list (SO, PO, delivery, invoices, payables, receivables, expenses, cash) did nothing: the menu opened but iOS clipped it inside the table's sideways scroll area.
+  - A menu that doesn't fit below its row now opens above it, stays inside the screen, and scrolls when it fits neither way, so no option is cut off.
+  - The Master Data lists (Produk, Kontak, User, Akun) use the same menu now, so their menus no longer get cut off inside the table on phones and tablets.
 
 ## 2026-12-07
 
