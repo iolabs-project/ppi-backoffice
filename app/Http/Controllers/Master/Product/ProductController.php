@@ -7,7 +7,9 @@ use App\Http\Requests\Master\ProductFormRequest;
 use App\Services\Master\ProductService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use App\Models\Warehouse;
 use App\Services\InventoryService;
+use App\Services\ProjectedCostService;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
@@ -81,10 +83,13 @@ class ProductController extends Controller
             ], 500);
         }
     }
-    public function show(int $id)
+    public function show(ProjectedCostService $projectedCostService, int $id)
     {
         $product = $this->productService->fetchProductById($id);
-        $stocks = $this->inventoryService->fetchInventoryStock(companyID: config('context.selected_company_id'), productIDs: [$id]);
+        $companyID = config('context.selected_company_id');
+        $stocks = $this->inventoryService->fetchInventoryStock(companyID: $companyID, productIDs: [$id]);
+        $projectionByWarehouse = $projectedCostService->fetchProjectionByWarehouse($companyID, [$id]);
+        $warehouseNames = Warehouse::whereIn('id', $projectionByWarehouse->pluck('warehouse_id'))->pluck('name', 'id');
         $data = [
             'currentPage'      => 'master',
             'breadcrumb'       => [
@@ -93,6 +98,13 @@ class ProductController extends Controller
             ],
             'product'          => $product,
             'stocks'           => $stocks,
+            'projection'       => $projectedCostService->fetchProjectionByProduct($companyID, [$id])->get($id),
+            'projectionByWarehouse' => $projectionByWarehouse
+                ->map(fn($row) => $row + ['warehouse_name' => $warehouseNames->get($row['warehouse_id'], '-')])
+                ->sortBy('warehouse_name')
+                ->values(),
+            'incomingLines'    => $projectedCostService->fetchIncomingLines($companyID, [$id])
+                ->map(fn($line) => $line + ['warehouse_name' => $warehouseNames->get($line['warehouse_id'], '-')]),
             'receivedQty'    => $this->inventoryService->fetchQuantityReceivedByProductThisMonth(companyID: config('context.selected_company_id'), productID: $id),
             'soldQty'        => $this->inventoryService->fetchQuantitySoldByProductThisMonth(companyID: config('context.selected_company_id'), productID: $id),
             'categories'        => $this->productService->fetchProductCategoryData(),

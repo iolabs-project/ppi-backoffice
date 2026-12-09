@@ -8,7 +8,19 @@ Each entry should say what changed for the user, plus anything a deployer must d
 
 ## [Unreleased]
 
+### Added
+- **Projected HPP from open POs.** Shows what HPP will be once every Open PO has arrived at its PO price, without putting PO stock into inventory.
+  - Only Open POs count, and only the quantity not received yet. Draft, Closed and Cancelled POs are left out. A PO that will never arrive should be closed or cancelled so it stops counting.
+  - The incoming cost follows the goods receipt: price after line discount, minus the PO header discount, plus the PO's inventory costs shared by quantity.
+  - **Stok page:** new "Masuk (PO)" and "Proyeksi HPP" columns, for all warehouses together and per warehouse in the expanded row. A warehouse with only a PO on the way now shows up there too. The export has both columns.
+  - **Product page:** a new "HPP & Proyeksi" section shows current HPP, incoming qty, projected HPP, the per-warehouse figures and the Open POs behind it.
+  - **PO form:** under each line's Est. HPP, "HPP gudang X → Y" shows the selected warehouse's HPP now and after this PO and the other Open POs arrive. Hover for the breakdown.
+  - Nothing is stored: stock, batches and journals are untouched.
+
 ### Fixed
+- **PO links on the product page.** The Open PO numbers under "HPP & Proyeksi" showed as default blue underlined links. They now use the app's ink colour with a yellow underline on hover. Users without permission to view POs see the number as plain text instead of a link that ends in an error.
+- **PO list stat cards on phones.** "PO Aktif", "Terhubung ke SO" and "Belum Terhubung" stayed three across on a phone, so the last card was cut off. They now stack one per row on small screens; desktop keeps three across.
+- **Dark summary card text.** On the Stok and Biaya pages, the number and label on the dark "Total" card were dark on dark and hard to read. They are light again.
 - **Cancelling a purchase invoice now undoes its HPP correction.**
   - Before, the batch kept the invoiced cost after the invoice was cancelled, so HPP and the inventory account no longer matched.
   - The batch goes back to the cost it had without that invoice. Other invoices on the same batch keep their correction.

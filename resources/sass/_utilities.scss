@@ -40,3 +40,15 @@ kbd {
   border: 1px solid var(--line-2);
   color: var(--ink-3);
 }
+
+.text-link {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  transition: text-decoration-color .15s ease;
+}
+.text-link:hover,
+.text-link:focus-visible { text-decoration-color: var(--accent); }

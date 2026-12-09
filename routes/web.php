@@ -53,6 +53,7 @@ Route::middleware('auth')->group(function () {
         Route::prefix('purchase-orders')->name('purchase_orders.')->controller(PurchaseOrderController::class)->group(function () {
             Route::get('/', 'index')->middleware('permission:purchasing.purchase-orders.view')->name('index');
             Route::get('/datatable', 'datatable')->middleware('permission:purchasing.purchase-orders.view')->name('datatable');
+            Route::get('/projected-costs', 'projectedCosts')->middleware('permission:purchasing.purchase-orders.create|purchasing.purchase-orders.edit')->name('projected_costs');
             Route::get('/create', 'create')->middleware('permission:purchasing.purchase-orders.create')->name('create');
             Route::post('/', 'store')->middleware('permission:purchasing.purchase-orders.create')->name('store');
 

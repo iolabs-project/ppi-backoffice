@@ -50,6 +50,8 @@
                                 { header: 'Satuan', value: r => r.product.unit?.name },
                                 { header: 'HPP / Unit', value: r => r.average_unit_cost, type: 'number' },
                                 { header: 'Nilai', value: r => r.total_value, type: 'number' },
+                                { header: 'Masuk (PO Open)', value: r => r.incoming_quantity, type: 'number' },
+                                { header: 'Proyeksi HPP', value: r => r.projected_unit_cost, type: 'number' },
                             ],
                             rows,
                         });
@@ -150,12 +152,14 @@
                             <th>Satuan</th>
                             <th style="text-align:right;">HPP / Unit</th>
                             <th style="text-align:right;">Nilai</th>
+                            <th style="text-align:right;" title="Sisa qty yang belum diterima dari PO berstatus Open">Masuk (PO)</th>
+                            <th style="text-align:right;" title="HPP rata-rata bila semua PO Open diterima dengan harga PO">Proyeksi HPP</th>
                         </tr>
                     </thead>
                     <tbody>
                         <template x-if="loading">
                             <tr>
-                                <td colspan="10" style="text-align:center; color:var(--ink-3); padding:20px;">
+                                <td colspan="12" style="text-align:center; color:var(--ink-3); padding:20px;">
                                     Memuat data...
                                 </td>
                             </tr>
@@ -163,7 +167,7 @@
 
                         <template x-if="!loading && tableData.data.length === 0">
                             <tr>
-                                <td colspan="10" style="text-align:center; color:var(--ink-3); padding:20px;">
+                                <td colspan="12" style="text-align:center; color:var(--ink-3); padding:20px;">
                                     Tidak ada data
                                 </td>
                             </tr>
@@ -190,9 +194,11 @@
                                     <td x-text="row.product.unit?.name ?? '-'"></td>
                                     <td class="num" style="text-align:right;" x-text="m(row.average_unit_cost)"></td>
                                     <td class="num" style="text-align:right; font-weight:600;" x-text="m(row.total_value)"></td>
+                                    <td class="num" style="text-align:right; color:var(--ink-3);" x-text="row.incoming_quantity > 0 ? m(row.incoming_quantity) : '-'"></td>
+                                    <td class="num" style="text-align:right;" x-text="row.incoming_quantity > 0 ? m(row.projected_unit_cost) : '-'"></td>
                                 </tr>
                                 <tr class="stok-detail-row" x-show="expanded.includes(row.id)" x-cloak>
-                                    <td colspan="10">
+                                    <td colspan="12">
                                         <table class="tbl stok-detail-tbl">
                                             <thead>
                                                 <tr>
@@ -202,6 +208,8 @@
                                                     <th style="text-align:right;">Tersedia</th>
                                                     <th style="text-align:right;">HPP / Unit</th>
                                                     <th style="text-align:right;">Nilai</th>
+                                                    <th style="text-align:right;">Masuk (PO)</th>
+                                                    <th style="text-align:right;">Proyeksi HPP</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -217,6 +225,8 @@
                                                         <td class="num" style="text-align:right;" x-text="m(w.available_quantity)"></td>
                                                         <td class="num" style="text-align:right;" x-text="m(w.average_unit_cost)"></td>
                                                         <td class="num" style="text-align:right;" x-text="m(w.total_value)"></td>
+                                                        <td class="num" style="text-align:right; color:var(--ink-3);" x-text="w.incoming_quantity > 0 ? m(w.incoming_quantity) : '-'"></td>
+                                                        <td class="num" style="text-align:right;" x-text="w.incoming_quantity > 0 ? m(w.projected_unit_cost) : '-'"></td>
                                                     </tr>
                                                 </template>
                                             </tbody>

@@ -17,6 +17,7 @@ use App\Models\PurchaseInvoice;
 use App\Models\PurchaseInvoiceItem;
 use App\Models\SalesInvoiceItem;
 use App\Models\StockAdjustment;
+use App\Models\Warehouse;
 use App\Models\WarehouseTransfer;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
@@ -129,9 +130,57 @@ class InventoryService
             ->get()
             ->groupBy('product_id');
 
-        $data->getCollection()->transform(function ($row) use ($warehouses) {
+        // Open POs still to arrive, so each row can show its projected HPP next to the current one
+        $projection = app(ProjectedCostService::class)
+            ->fetchProjectionByWarehouse($companyID, $data->getCollection()->pluck('product_id')->all());
+        $incomingWarehouses = Warehouse::select('id', 'name', 'code')
+            ->whereIn('id', $projection->pluck('warehouse_id')->unique())
+            ->whereNull('deleted_at')
+            ->get()
+            ->keyBy('id');
+
+        $data->getCollection()->transform(function ($row) use ($warehouses, $projection, $incomingWarehouses) {
             $quantity = (float) $row->quantity;
             $totalValue = (float) $row->total_value;
+
+            $warehouseRows = $warehouses->get($row->product_id, collect())->map(function ($stock) use ($projection) {
+                $projected = $projection->get($stock->product_id . '-' . $stock->warehouse_id);
+
+                return [
+                    'id' => $stock->id,
+                    'warehouse' => $stock->warehouse,
+                    'quantity' => $stock->quantity,
+                    'reserved_quantity' => $stock->reserved_quantity,
+                    'available_quantity' => $stock->available_quantity,
+                    'average_unit_cost' => $stock->average_unit_cost,
+                    'total_value' => $stock->quantity * $stock->average_unit_cost,
+                    'incoming_quantity' => $projected['incoming_quantity'] ?? 0,
+                    'projected_unit_cost' => $projected['projected_unit_cost'] ?? $stock->average_unit_cost,
+                ];
+            });
+
+            // Warehouses with nothing on hand yet but an open PO on the way
+            $stockedWarehouseIDs = $warehouses->get($row->product_id, collect())->pluck('warehouse_id')->all();
+            $projection->where('product_id', $row->product_id)
+                ->filter(fn($projected) => !in_array($projected['warehouse_id'], $stockedWarehouseIDs) && $incomingWarehouses->has($projected['warehouse_id']))
+                ->each(function ($projected) use ($warehouseRows, $incomingWarehouses) {
+                    $warehouseRows->push([
+                        'id' => 'incoming-' . $projected['warehouse_id'],
+                        'warehouse' => $incomingWarehouses->get($projected['warehouse_id']),
+                        'quantity' => 0,
+                        'reserved_quantity' => 0,
+                        'available_quantity' => 0,
+                        'average_unit_cost' => 0,
+                        'total_value' => 0,
+                        'incoming_quantity' => $projected['incoming_quantity'],
+                        'projected_unit_cost' => $projected['projected_unit_cost'],
+                    ]);
+                });
+
+            $incomingQuantity = (float) $warehouseRows->sum('incoming_quantity');
+            $incomingValue = (float) $projection->where('product_id', $row->product_id)
+                ->filter(fn($projected) => $warehouseRows->contains(fn($w) => ($w['warehouse']->id ?? null) === $projected['warehouse_id']))
+                ->sum('incoming_value');
 
             return [
                 'id' => $row->product_id,
@@ -142,15 +191,11 @@ class InventoryService
                 'available_quantity' => $quantity - (float) $row->reserved_quantity,
                 'average_unit_cost' => $quantity > 0 ? $totalValue / $quantity : 0,
                 'total_value' => $totalValue,
-                'warehouses' => $warehouses->get($row->product_id, collect())->map(fn($stock) => [
-                    'id' => $stock->id,
-                    'warehouse' => $stock->warehouse,
-                    'quantity' => $stock->quantity,
-                    'reserved_quantity' => $stock->reserved_quantity,
-                    'available_quantity' => $stock->available_quantity,
-                    'average_unit_cost' => $stock->average_unit_cost,
-                    'total_value' => $stock->quantity * $stock->average_unit_cost,
-                ])->values(),
+                'incoming_quantity' => $incomingQuantity,
+                'projected_unit_cost' => $quantity + $incomingQuantity > 0
+                    ? ($totalValue + $incomingValue) / ($quantity + $incomingQuantity)
+                    : 0,
+                'warehouses' => $warehouseRows->values(),
             ];
         });
 

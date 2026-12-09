@@ -131,6 +131,7 @@ purchase_invoice_costs:
 |--------|-----|--------|
 | GET | `/purchasings/purchase-orders` | index |
 | GET | `/purchasings/purchase-orders/datatable` | datatable |
+| GET | `/purchasings/purchase-orders/projected-costs` | projectedCosts (JSON for the PO form; `warehouse_id`, `product_ids[]`, `exclude_id`) |
 | GET | `/purchasings/purchase-orders/create` | create |
 | POST | `/purchasings/purchase-orders` | store |
 | GET | `/purchasings/purchase-orders/{id}` | show |
@@ -304,6 +305,20 @@ When GR status changes to **Finished** (in `finalizeGoodsReceipt`):
 8. **TODO**: Create drafted cost invoice for costs where `billed_by` ≠ 'supplier'
 
 ---
+
+## Projected HPP (`App\Services\ProjectedCostService`)
+
+Read-only: stock on hand at `product_stocks.average_unit_cost` plus what Open POs still have to deliver. Nothing is stored.
+
+- `fetchIncomingLines()` — one row per Open PO line with `quantity − received_quantity > 0`:
+  ```
+  unit_cost = (item.total_amount / quantity) × (1 − PO.discount_percentage / 100) + PO inventory costs / PO total quantity
+  ```
+- `fetchProjectionByWarehouse()` — keyed `productID-warehouseID`; warehouses with only incoming stock get a row
+- `fetchProjectionByProduct()` — the same summed over every warehouse
+- `projected_unit_cost = (on_hand_value + incoming_value) / (on_hand_quantity + incoming_quantity)`
+
+Used by the Stok page (`InventoryService::fetchStockSummaryTableData`), the product page (`ProductController::show`) and the PO form (`partials/projection.blade.php` + the `projected_costs` route, which leaves out the PO being edited).
 
 ## Cost Handling
 

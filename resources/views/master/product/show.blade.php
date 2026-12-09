@@ -336,6 +336,60 @@
                     @endforelse
                 </div>
 
+                {{-- Current HPP next to the HPP once every open PO has arrived at its PO price --}}
+                <div class="produk-sidebar__section">
+                    <div class="produk-sidebar__heading">HPP &amp; Proyeksi</div>
+                    @if ($projection)
+                        <div class="produk-sidebar__row">
+                            <span class="produk-sidebar__key">HPP saat ini</span>
+                            <span class="produk-sidebar__val num">{{ number_format($projection['average_unit_cost'], 2) }}</span>
+                        </div>
+                        <div class="produk-sidebar__row">
+                            <span class="produk-sidebar__key">Masuk dari PO Open</span>
+                            <span class="produk-sidebar__val num">{{ number_format($projection['incoming_quantity'], 2) }} {{ $product->unit->symbol }}</span>
+                        </div>
+                        <div class="produk-sidebar__row">
+                            <span class="produk-sidebar__key">Proyeksi HPP</span>
+                            <span class="produk-sidebar__val num" style="font-weight:600;">{{ number_format($projection['projected_unit_cost'], 2) }}</span>
+                        </div>
+
+                        @if ($projectionByWarehouse->count() > 1)
+                            <div style="margin-top:10px; font-size:11.5px; color:var(--ink-4);">Per gudang</div>
+                            @foreach ($projectionByWarehouse as $row)
+                                <div style="display:flex; justify-content:space-between; font-size:12px; margin-top:4px;">
+                                    <span style="color:var(--ink-3);">{{ $row['warehouse_name'] }}</span>
+                                    <span class="num">
+                                        {{ $row['on_hand_quantity'] > 0 ? number_format($row['average_unit_cost'], 2) : '-' }}
+                                        &rarr; {{ number_format($row['projected_unit_cost'], 2) }}
+                                    </span>
+                                </div>
+                            @endforeach
+                        @endif
+
+                        @if ($incomingLines->isNotEmpty())
+                            <div style="margin-top:10px; font-size:11.5px; color:var(--ink-4);">PO Open belum diterima</div>
+                            @foreach ($incomingLines as $line)
+                                <div style="display:flex; justify-content:space-between; gap:8px; font-size:12px; margin-top:4px;">
+                                    @can('purchasing.purchase-orders.view')
+                                        <a class="mono text-link" href="{{ route('purchasings.purchase_orders.show', $line['purchase_order_id']) }}">{{ $line['purchase_order_number'] }}</a>
+                                    @else
+                                        <span class="mono">{{ $line['purchase_order_number'] }}</span>
+                                    @endcan
+                                    <span class="num" style="color:var(--ink-3);">
+                                        {{ number_format($line['remaining_quantity'], 2) }} &times; {{ number_format($line['unit_cost'], 2) }}
+                                    </span>
+                                </div>
+                            @endforeach
+                        @endif
+
+                        <div style="margin-top:10px; font-size:11px; color:var(--ink-4);">
+                            Proyeksi = stok saat ini + sisa PO Open dengan harga PO (diskon dan biaya inventory sudah dihitung). Tidak mengubah stok.
+                        </div>
+                    @else
+                        <div style="font-size:12.5px; color:var(--ink-4);">Belum ada stok maupun PO Open</div>
+                    @endif
+                </div>
+
             </div>
         </div>
 

@@ -11,6 +11,7 @@ use App\Http\Requests\Purchasing\PurchaseOrderFormRequest;
 use App\Services\Master\AccountService;
 use App\Services\Master\ContactService;
 use App\Services\Master\ProductService;
+use App\Services\ProjectedCostService;
 use App\Services\Purchasing\PurchaseOrderService;
 use App\Services\Master\WarehouseService;
 use Illuminate\Http\Request;
@@ -58,6 +59,26 @@ class PurchaseOrderController extends Controller
         }
 
         return response()->json($data);
+    }
+
+    // Stock and other open POs for the PO form's projected HPP, keyed by product ID
+    public function projectedCosts(Request $request, ProjectedCostService $projectedCostService)
+    {
+        $validated = $request->validate([
+            'warehouse_id' => 'required|integer',
+            'product_ids' => 'required|array|max:200',
+            'product_ids.*' => 'integer',
+            'exclude_id' => 'nullable|integer',
+        ]);
+
+        $rows = $projectedCostService->fetchProjectionByWarehouse(
+            companyID: config('context.selected_company_id'),
+            productIDs: array_map('intval', $validated['product_ids']),
+            warehouseID: (int) $validated['warehouse_id'],
+            excludePurchaseOrderID: isset($validated['exclude_id']) ? (int) $validated['exclude_id'] : null,
+        );
+
+        return response()->json($rows->keyBy('product_id'));
     }
 
     public function create()

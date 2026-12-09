@@ -141,13 +141,7 @@
   color: var(--ink-3);
 }
 
-// Account detail stat cards
-.stat-cards {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 14px;
-}
-
+// Account detail stat cards (the .stat-cards grid lives in components/_stat-card.scss, which also stacks it on phones)
 .stat-card { padding: 20px 22px; }
 
 .stat-card--dark {
@@ -168,7 +162,9 @@
   font-weight: 700;
 }
 
-.stat-card--dark .stat-card__value { font-size: 26px; }
+// components/_stat-card.scss gives the label and value their own dark colours, so the dark card sets them back to light
+.stat-card--dark .stat-card__label { color: var(--paper); }
+.stat-card--dark .stat-card__value { font-size: 26px; color: var(--paper); }
 
 @media screen and (max-width: $bp-mobile) {
   .stat-card { padding: 14px 16px; }

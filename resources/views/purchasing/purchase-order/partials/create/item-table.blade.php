@@ -32,6 +32,7 @@
              item.product_id = product.id;
              item.code = product.code;
              item.unit = product.unit.symbol;
+             this.loadProjections();
          },
          calculateDetailTotal(index) {
              const d = this.formData.details[index];
@@ -136,6 +137,12 @@
                      <td>
                          <input class="input num input--readonly" style="height:32px; text-align:right;" x-model.number="it.unit_cost"
                              x-mask:dynamic="$money($input, '.',',')" disabled />
+                         <template x-if="projectionFor(it)">
+                             <div class="mono" style="font-size:11px; color:var(--ink-4); margin-top:2px; text-align:right; white-space:nowrap;"
+                                 :title="projectionTitle(it)"
+                                 x-text="'HPP gudang ' + (projectionFor(it).current !== null ? NumberUtils.formatNumericIntoMask(Math.round(projectionFor(it).current)) : '-') + ' → ' + NumberUtils.formatNumericIntoMask(Math.round(projectionFor(it).projected))">
+                             </div>
+                         </template>
                      </td>
                      <td>
                          <button class="btn btn-ghost btn-icon btn-sm" style="border:none;"

@@ -1,10 +1,12 @@
 @extends('layouts.app')
 @section('content')
+    @include('purchasing.purchase-order.partials.projection')
     <script>
         const products = @json($products);
 
         function purchaseOrderForm() {
             return {
+                ...window.poProjection,
                 formData: {
                     supplier_id: null,
                     warehouse_id: null,
@@ -370,7 +372,7 @@
                         <template x-for="g in warehouses.filter(g => !q || g.name.toLowerCase().includes(q.toLowerCase()))"
                             :key="g.id">
                             <div class="dropdown-item"
-                                @click="warehouseSelected=g; formData.warehouse_id=g.id; open=false; q=''">
+                                @click="warehouseSelected=g; formData.warehouse_id=g.id; open=false; q=''; loadProjections()">
                                 <div class="avatar"
                                     style="width:28px;height:28px;background:var(--bg-3);color:var(--ink-2);"
                                     x-text="initials(g.name)"></div>

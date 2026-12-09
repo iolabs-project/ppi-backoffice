@@ -1,11 +1,13 @@
 @extends('layouts.app')
 @section('content')
+    @include('purchasing.purchase-order.partials.projection')
     <script>
         const purchaseOrder = @json($purchaseOrder);
         const products = @json($products);
 
         function purchaseOrderForm() {
             return {
+                ...window.poProjection,
                 formData: {
                     id: purchaseOrder.id || null,
                     supplier_id: purchaseOrder.supplier_id || null,
@@ -97,6 +99,7 @@
                     item.product_id = product.id;
                     item.code = product.code;
                     item.unit = product.unit.symbol;
+                    this.loadProjections();
                 },
                 handleDetailDiscountPercentageInput(index) {
                     const d = this.formData.details[index];
@@ -265,6 +268,7 @@
                     this.supplierSelected = this.suppliers.find(s => s.id === this.formData.supplier_id) || null;
                     this.warehouseSelected = this.warehouses.find(g => g.id === this.formData.warehouse_id) ||
                         null;
+                    this.loadProjections();
                     Swal.close();
                 },
 
@@ -435,7 +439,7 @@
                         <template x-for="g in warehouses.filter(g => !q || g.name.toLowerCase().includes(q.toLowerCase()))"
                             :key="g.id">
                             <div class="dropdown-item"
-                                @click="warehouseSelected=g; formData.warehouse_id=g.id; open=false; q=''">
+                                @click="warehouseSelected=g; formData.warehouse_id=g.id; open=false; q=''; loadProjections()">
                                 <div class="avatar"
                                     style="width:28px;height:28px;background:var(--bg-3);color:var(--ink-2);"
                                     x-text="initials(g.name)"></div>
@@ -569,6 +573,12 @@
                                 <td>
                                     <input class="input num input--readonly" style="height:32px; text-align:right;"
                                         x-model.number="it.unit_cost" x-mask:dynamic="$money($input, '.',',')" disabled />
+                                    <template x-if="projectionFor(it)">
+                                        <div class="mono" style="font-size:11px; color:var(--ink-4); margin-top:2px; text-align:right; white-space:nowrap;"
+                                            :title="projectionTitle(it)"
+                                            x-text="'HPP gudang ' + (projectionFor(it).current !== null ? NumberUtils.formatNumericIntoMask(Math.round(projectionFor(it).current)) : '-') + ' → ' + NumberUtils.formatNumericIntoMask(Math.round(projectionFor(it).projected))">
+                                        </div>
+                                    </template>
                                 </td>
                                 <td>
                                     <button class="btn btn-ghost btn-icon btn-sm" style="border:none;"
