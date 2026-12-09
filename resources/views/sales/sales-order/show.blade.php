@@ -64,7 +64,7 @@
         </div>
 
         <div class="card order-meta">
-            @foreach ([['Customer', $salesOrder->customer?->name ?? '-', true], ['Tanggal SO', $salesOrder->order_date?->format('d/m/Y') ?? '-', false], ['Jatuh Tempo', $salesOrder->due_date?->format('d/m/Y') ?? '-', false], ['Gudang', $salesOrder->warehouse?->name ?? '-', false]] as [$lbl, $val, $av])
+            @foreach ([['Customer', $salesOrder->customer?->name ?? '-', true], ['Tanggal SO', $salesOrder->order_date?->format('d/m/Y') ?? '-', false], ['No. Referensi', $salesOrder->reference_number ?: '-', false], ['Jatuh Tempo', $salesOrder->due_date?->format('d/m/Y') ?? '-', false], ['Gudang', $salesOrder->warehouse?->name ?? '-', false]] as [$lbl, $val, $av])
                 <div>
                     <div class="label order-meta__label">{{ $lbl }}</div>
                     <div class="order-meta__value">
@@ -263,7 +263,7 @@
                 async handleRevertToDraft(id) {
                     const result = await Swal.fire({
                         title: 'Kembalikan SO ini ke draft?',
-                        text: 'SO dapat diubah kembali. Uang muka yang sudah diposting akan dibalik dan diposting ulang saat SO dibuka lagi.',
+                        text: 'SO dapat diubah kembali. Uang muka yang sudah diposting akan dibalik dan diposting ulang saat SO dibuka lagi. Pengiriman yang masih draft akan dibatalkan.',
                         icon: 'warning',
                         showCancelButton: true,
                         confirmButtonText: 'Ya, kembalikan',

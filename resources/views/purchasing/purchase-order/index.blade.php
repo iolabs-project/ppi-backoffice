@@ -437,7 +437,7 @@
                     }[action];
                     const text = {
                         close: 'Sisa barang yang belum diterima tidak akan diproses lagi.',
-                        draft: 'Uang muka yang sudah diposting akan dibalik dan diposting ulang saat PO dibuka lagi.',
+                        draft: 'Uang muka yang sudah diposting akan dibalik dan diposting ulang saat PO dibuka lagi. Penerimaan barang yang masih draft akan dibatalkan.',
                     }[action];
                     const result = await Swal.fire({
                         title: action === 'draft' ? `Kembalikan PO ini ke draft?` : `Apakah Anda yakin ingin ${verb} PO ini?`,

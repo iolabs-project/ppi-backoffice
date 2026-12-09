@@ -100,11 +100,11 @@ test('only open orders can go back to draft', function (string $table, string $i
     expect(fn() => app($service)->{$revert}($f['orderID']))->toThrow(HttpException::class);
 })->with($orders);
 
-test('an SO with a delivery cannot go back to draft until the delivery is cancelled', function () {
+test('an SO with a finished delivery cannot go back to draft until the delivery is cancelled', function () {
     $f = revertFixture('sales_orders', 'sales_order_items', SalesOrderService::class, 'changeSalesOrderStatus', 'customer_id', 'sales_down_payment');
     $deliveryOrderID = DB::table('delivery_orders')->insertGetId([
         'company_id' => $f['companyID'], 'sales_order_id' => $f['orderID'], 'customer_id' => $f['contactID'],
-        'warehouse_id' => $f['warehouseID'], 'number' => 'DO-1', 'delivery_date' => now(), 'status' => 'draft',
+        'warehouse_id' => $f['warehouseID'], 'number' => 'DO-1', 'delivery_date' => now(), 'status' => 'finished',
         'created_by' => $f['userID'],
     ]);
 
@@ -116,14 +116,32 @@ test('an SO with a delivery cannot go back to draft until the delivery is cancel
     expect(DB::table('sales_orders')->where('id', $f['orderID'])->value('status'))->toBe('draft');
 });
 
-test('a PO with a goods receipt cannot go back to draft', function () {
+test('a PO with a finished goods receipt cannot go back to draft', function () {
     $f = revertFixture('purchase_orders', 'purchase_order_items', PurchaseOrderService::class, 'changePurchaseOrderStatus', 'supplier_id', 'purchase_down_payment');
     DB::table('goods_receipts')->insert([
         'company_id' => $f['companyID'], 'purchase_order_id' => $f['orderID'], 'supplier_id' => $f['contactID'],
-        'warehouse_id' => $f['warehouseID'], 'number' => 'GR-1', 'receipt_date' => now(), 'status' => 'draft',
+        'warehouse_id' => $f['warehouseID'], 'number' => 'GR-1', 'receipt_date' => now(), 'status' => 'finished',
         'created_by' => $f['userID'],
     ]);
 
     expect(fn() => app(PurchaseOrderService::class)->revertPurchaseOrderToDraft($f['orderID']))->toThrow(ValidationException::class);
     expect(DB::table('purchase_orders')->where('id', $f['orderID'])->value('status'))->toBe('open');
 });
+
+test('a draft delivery or receipt does not block going back to draft and is cancelled with it', function (string $table, string $itemTable, string $service, string $method, string $contactColumn, string $settingKey, string $revert) {
+    $f = revertFixture($table, $itemTable, $service, $method, $contactColumn, $settingKey);
+    [$childTable, $dateColumn, $model] = $table === 'sales_orders'
+        ? ['delivery_orders', 'delivery_date', \App\Models\SalesOrder::class]
+        : ['goods_receipts', 'receipt_date', \App\Models\PurchaseOrder::class];
+    $childID = DB::table($childTable)->insertGetId([
+        'company_id' => $f['companyID'], \Illuminate\Support\Str::singular($table) . '_id' => $f['orderID'], $contactColumn => $f['contactID'],
+        'warehouse_id' => $f['warehouseID'], 'number' => 'DOC-1', $dateColumn => now(), 'status' => 'draft', 'created_by' => $f['userID'],
+    ]);
+
+    expect($model::find($f['orderID'])->is_revertable)->toBeTrue();
+
+    app($service)->{$revert}($f['orderID']);
+
+    expect(DB::table($table)->where('id', $f['orderID'])->value('status'))->toBe('draft')
+        ->and(DB::table($childTable)->where('id', $childID)->value('status'))->toBe('cancelled');
+})->with($orders);

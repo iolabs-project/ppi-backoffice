@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\LogsModelActivity;
 use Illuminate\Database\Eloquent\Model;
+use App\Enums\GoodsReceiptStatus;
 use App\Enums\PurchaseOrderStatus;
 use App\Enums\RoleEnum;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -79,8 +80,8 @@ class PurchaseOrder extends Model
         }
 
         return $this->relationLoaded('goodsReceipts')
-            ? $this->goodsReceipts->isEmpty()
-            : !$this->goodsReceipts()->exists();
+            ? $this->goodsReceipts->where('status', GoodsReceiptStatus::FINISHED->value)->isEmpty()
+            : !$this->goodsReceipts()->where('status', GoodsReceiptStatus::FINISHED->value)->exists();
     }
 
     public function getIsReceivableAttribute()

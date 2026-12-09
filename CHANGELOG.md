@@ -16,6 +16,7 @@ Each entry should say what changed for the user, plus anything a deployer must d
   - **Product page:** a new "HPP & Proyeksi" section shows current HPP, incoming qty, projected HPP, the per-warehouse figures and the Open POs behind it.
   - **PO form:** under each line's Est. HPP, "HPP gudang X → Y" shows the selected warehouse's HPP now and after this PO and the other Open POs arrive. Hover for the breakdown.
   - Nothing is stored: stock, batches and journals are untouched.
+- **Reference number on every document detail page.** PO, Penerimaan Barang, Tagihan Pembelian, SO, Pengiriman and Tagihan Penjualan detail pages show "No. Referensi" next to the date ("-" when empty).
 - **Reference number on every document list.** PO, Penerimaan Barang, Tagihan Pembelian, SO, Pengiriman and Tagihan Penjualan lists have a "No. Referensi" column, the search matches it, and the Excel export includes it.
 - **Nomor Transportasi on goods receipts, one product per receipt.**
   - A goods receipt now holds exactly one product. A new receipt starts with the first PO item still open; switch the product in the row if needed. Make another receipt for each other product on the PO. Older receipts with several products are left as they are, but a draft must be cut down to one product before it can be finished.
@@ -28,6 +29,7 @@ Each entry should say what changed for the user, plus anything a deployer must d
   - **Deploy:** run migration `2026_12_09_000000_drop_sales_order_id_from_purchase_orders_table`. It drops `purchase_orders.sales_order_id`, so existing PO–SO links are lost.
 
 ### Fixed
+- **Back to Draft was hidden when an order only had a draft delivery or receipt.** "Buat Pengiriman" / "Terima Barang" saves a draft straight away, and that draft blocked "Kembalikan ke Draft" on the SO/PO. Now only a finished delivery or receipt blocks it; draft ones are cancelled when the order goes back to draft.
 - **PO links on the product page.** The Open PO numbers under "HPP & Proyeksi" showed as default blue underlined links. They now use the app's ink colour with a yellow underline on hover. Users without permission to view POs see the number as plain text instead of a link that ends in an error.
 - **Dark summary card text.** On the Stok and Biaya pages, the number and label on the dark "Total" card were dark on dark and hard to read. They are light again.
 - **Cancelling a purchase invoice now undoes its HPP correction.**

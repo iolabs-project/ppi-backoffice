@@ -400,7 +400,7 @@ class PurchaseOrderService
                 abort(403, "Purchase Order berstatus {$purchaseOrder->status}, tidak dapat dikembalikan ke draft.");
             }
 
-            $hasReceipts = $purchaseOrder->goodsReceipts()->exists();
+            $hasReceipts = $purchaseOrder->goodsReceipts()->where('status', GoodsReceiptStatus::FINISHED->value)->exists();
             $hasInvoices = PurchaseInvoice::where('purchase_order_id', $purchaseOrder->id)
                 ->where('status', '<>', PurchaseInvoiceStatus::CANCELLED->value)
                 ->exists();
@@ -410,6 +410,12 @@ class PurchaseOrderService
                     'status' => 'PO tidak dapat dikembalikan ke draft karena sudah memiliki penerimaan barang. Batalkan penerimaan terlebih dahulu.',
                 ]);
             }
+
+            // A draft receipt has not touched stock or journals; cancel it so it cannot be finished against a draft PO
+            $purchaseOrder->goodsReceipts()
+                ->where('status', GoodsReceiptStatus::DRAFT->value)
+                ->get()
+                ->each->update(['status' => GoodsReceiptStatus::CANCELLED->value]);
 
             $this->reversePOJournal($purchaseOrder);
             CashTransaction::where('reference_type', PurchaseOrder::class)

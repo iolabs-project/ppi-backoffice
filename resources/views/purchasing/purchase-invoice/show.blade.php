@@ -35,7 +35,7 @@
         </div>
 
         <div class="card order-meta">
-            @foreach ([['Vendor', $purchaseInvoice->supplier?->name ?? '—', (bool) $purchaseInvoice->supplier], ['Tanggal Tagihan', $purchaseInvoice->invoice_date->format('d/m/Y'), false], ['Jatuh Tempo', $purchaseInvoice->due_date?->format('d/m/Y') ?? '—', false], ['Gudang Tujuan', $purchaseInvoice->warehouse?->name ?? '—', false]] as [$lbl, $val, $av])
+            @foreach ([['Vendor', $purchaseInvoice->supplier?->name ?? '—', (bool) $purchaseInvoice->supplier], ['Tanggal Tagihan', $purchaseInvoice->invoice_date->format('d/m/Y'), false], ['No. Referensi', $purchaseInvoice->reference_number ?: '-', false], ['Jatuh Tempo', $purchaseInvoice->due_date?->format('d/m/Y') ?? '—', false], ['Gudang Tujuan', $purchaseInvoice->warehouse?->name ?? '—', false]] as [$lbl, $val, $av])
                 <div>
                     <div class="label order-meta__label">{{ $lbl }}</div>
                     <div class="order-meta__value">

@@ -423,7 +423,7 @@ class SalesOrderService
             }
 
             $hasDeliveries = DeliveryOrder::where('sales_order_id', $salesOrder->id)
-                ->where('status', '<>', DeliveryOrderStatus::CANCELLED->value)
+                ->where('status', DeliveryOrderStatus::FINISHED->value)
                 ->exists();
             $hasInvoices = SalesInvoice::where('sales_order_id', $salesOrder->id)
                 ->where('status', '<>', SalesInvoiceStatus::CANCELLED->value)
@@ -434,6 +434,12 @@ class SalesOrderService
                     'status' => 'SO tidak dapat dikembalikan ke draft karena sudah memiliki pengiriman barang. Batalkan pengiriman terlebih dahulu.',
                 ]);
             }
+
+            // A draft delivery has not touched stock or journals; cancel it so it cannot be finished against a draft SO
+            DeliveryOrder::where('sales_order_id', $salesOrder->id)
+                ->where('status', DeliveryOrderStatus::DRAFT->value)
+                ->get()
+                ->each->update(['status' => DeliveryOrderStatus::CANCELLED->value]);
 
             $this->reverseSOJournal($salesOrder);
             CashTransaction::where('reference_type', SalesOrder::class)

@@ -73,7 +73,7 @@ class SalesOrder extends Model
             || ($this->status === SalesOrderStatus::OPEN->value && auth()->user()?->hasRole(RoleEnum::SUPER_ADMIN->value));
     }
 
-    // An open SO goes back to draft only while nothing has been delivered against it
+    // An open SO goes back to draft only while no delivery is finished; draft deliveries are cancelled with it
     public function getIsRevertableAttribute()
     {
         if ($this->status !== SalesOrderStatus::OPEN->value) {
@@ -81,8 +81,8 @@ class SalesOrder extends Model
         }
 
         return $this->relationLoaded('deliveryOrders')
-            ? $this->deliveryOrders->where('status', '!=', DeliveryOrderStatus::CANCELLED->value)->isEmpty()
-            : !$this->deliveryOrders()->where('status', '!=', DeliveryOrderStatus::CANCELLED->value)->exists();
+            ? $this->deliveryOrders->where('status', DeliveryOrderStatus::FINISHED->value)->isEmpty()
+            : !$this->deliveryOrders()->where('status', DeliveryOrderStatus::FINISHED->value)->exists();
     }
 
     public function getIsDeliverableAttribute()

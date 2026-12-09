@@ -64,7 +64,7 @@
         </div>
 
         <div class="card order-meta">
-            @foreach ([['Vendor', $purchaseOrder->supplier?->name ?? '—', (bool) $purchaseOrder->supplier], ['Tanggal PO', $purchaseOrder->order_date->format('d/m/Y'), false], ['Jatuh Tempo', $purchaseOrder->due_date?->format('d/m/Y') ?? '—', false], ['Gudang Tujuan', $purchaseOrder->warehouse?->name ?? '—', false]] as [$lbl, $val, $av])
+            @foreach ([['Vendor', $purchaseOrder->supplier?->name ?? '—', (bool) $purchaseOrder->supplier], ['Tanggal PO', $purchaseOrder->order_date->format('d/m/Y'), false], ['No. Referensi', $purchaseOrder->reference_number ?: '-', false], ['Jatuh Tempo', $purchaseOrder->due_date?->format('d/m/Y') ?? '—', false], ['Gudang Tujuan', $purchaseOrder->warehouse?->name ?? '—', false]] as [$lbl, $val, $av])
                 <div>
                     <div class="label order-meta__label">{{ $lbl }}</div>
                     <div class="order-meta__value">
@@ -223,7 +223,7 @@
                 async handleRevertToDraft(id) {
                     const result = await Swal.fire({
                         title: 'Kembalikan PO ini ke draft?',
-                        text: 'PO dapat diubah kembali. Uang muka yang sudah diposting akan dibalik dan diposting ulang saat PO dibuka lagi.',
+                        text: 'PO dapat diubah kembali. Uang muka yang sudah diposting akan dibalik dan diposting ulang saat PO dibuka lagi. Penerimaan barang yang masih draft akan dibatalkan.',
                         icon: 'warning',
                         showCancelButton: true,
                         confirmButtonText: 'Ya, kembalikan',
