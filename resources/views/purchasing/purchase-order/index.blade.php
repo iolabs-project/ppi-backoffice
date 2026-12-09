@@ -193,10 +193,8 @@
                                                   let wasOpen = open;
                                                   $dispatch('close-menus');
                                                   if (!wasOpen) {
-                                                    let r = $el.getBoundingClientRect();
-                                                    $refs.panel.style.top = (r.bottom + 6) + 'px';
-                                                    $refs.panel.style.right = (window.innerWidth - r.right) + 'px';
                                                     open = true;
+                                                    $nextTick(() => placeMenu($el, $refs.panel));
                                                   }
                                                 ">
                                                 <x-misc.icon name="more" :size="15" />

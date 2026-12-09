@@ -144,7 +144,8 @@
         0 2px 8px rgba(0, 0, 0, 0.06);
     min-width: 190px;
     z-index: 500;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto; // placeMenu() caps the height on short screens
     padding: 4px 0;
 }
 
@@ -234,8 +235,9 @@
 // instead of stretching the page; cells keep one line so numbers, dates and codes stay readable.
 @media screen and (max-width: $bp-tablet) {
     .tbl-scroll {
+        // No -webkit-overflow-scrolling: touch here: iOS Safari then clips the position:fixed row action
+        // menus to this box (the menu opens but stays invisible). Momentum scrolling is the default anyway.
         overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
         // Edge shadows show there is more table to the side; the "local" covers hide them at the ends
         background:
             linear-gradient(to right, var(--paper) 30%, transparent) left / 24px 100% no-repeat local,

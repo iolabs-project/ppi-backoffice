@@ -62,12 +62,12 @@
                                         <td x-on:click.stop>
                                             <div class="action-menu" x-data="{ open: false }">
                                                 <button class="btn btn-ghost btn-icon btn-sm" style="border:none;"
-                                                    x-on:click="open = !open" x-on:click.outside="open = false">
+                                                    x-on:click="open = !open; open && $nextTick(() => placeMenu($el, $refs.panel))"
+                                                    x-on:click.outside="open = false">
                                                     <x-misc.icon name="more" :size="15" />
                                                 </button>
-                                                <div class="action-menu__panel" x-show="open" x-cloak
-                                                    x-on:click="open = false"
-                                                    style="position:absolute; right:0; top:100%; margin-top:4px;">
+                                                <div x-ref="panel" class="action-menu__panel" x-show="open" x-cloak
+                                                    x-on:click="open = false">
                                                     @if (auth()->user()->can('master.accounts.edit'))
                                                         <button class="action-menu__item" x-on:click="openEditModal(item)">
                                                             <x-misc.icon name="edit" :size="14" /> Edit Akun
