@@ -48,6 +48,7 @@ class GoodsReceiptFormRequest extends FormRequest
     {
         return [
             'reference_number' => 'nullable|string|max:50',
+            'transportation_number' => 'nullable|string|max:40',
             'receipt_date' => 'required|date',
             'status' => 'required|in:draft,finished',
             'discount_amount' => 'nullable|numeric|min:0',
@@ -59,11 +60,13 @@ class GoodsReceiptFormRequest extends FormRequest
     {
         return [
             'reference_number' => 'nullable|string|max:50',
+            'transportation_number' => 'required|string|max:40',
             'receipt_date' => 'required|date',
             'status' => 'required|in:draft,finished',
             'discount_amount' => 'nullable|numeric|min:0',
             'note' => 'nullable|string|max:1000',
-            'details' => 'required|array|min:1',
+            // One product per receipt: its transportation number is the batch number
+            'details' => 'required|array|size:1',
             'details.*.purchase_order_item_id' => 'required|exists:purchase_order_items,id',
             'details.*.product_id' => 'required|exists:products,id',
             'details.*.received_quantity' => 'required|numeric|min:0',
@@ -85,7 +88,9 @@ class GoodsReceiptFormRequest extends FormRequest
             'purchase_order_id.exists' => 'Purchase order tidak ditemukan.',
             'receipt_date.required' => 'Tanggal penerimaan harus diisi.',
             'details.required' => 'Detail penerimaan harus diisi.',
-            'details.min' => 'Minimal satu produk harus diterima.',
+            'details.size' => 'Satu penerimaan barang hanya untuk satu produk.',
+            'transportation_number.required' => 'Nomor transportasi harus diisi.',
+            'transportation_number.max' => 'Nomor transportasi maksimal 40 karakter.',
             'status.required' => 'Status penerimaan harus diisi.',
             'status.in' => 'Status penerimaan tidak valid.',
             'details.*.purchase_order_item_id.required' => 'Item purchase order harus dipilih.',

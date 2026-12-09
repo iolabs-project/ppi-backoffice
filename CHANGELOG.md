@@ -17,6 +17,11 @@ Each entry should say what changed for the user, plus anything a deployer must d
   - **PO form:** under each line's Est. HPP, "HPP gudang X → Y" shows the selected warehouse's HPP now and after this PO and the other Open POs arrive. Hover for the breakdown.
   - Nothing is stored: stock, batches and journals are untouched.
 - **Reference number on every document list.** PO, Penerimaan Barang, Tagihan Pembelian, SO, Pengiriman and Tagihan Penjualan lists have a "No. Referensi" column, the search matches it, and the Excel export includes it.
+- **Nomor Transportasi on goods receipts, one product per receipt.**
+  - A goods receipt now holds exactly one product. A new receipt starts with the first PO item still open; switch the product in the row if needed. Make another receipt for each other product on the PO. Older receipts with several products are left as they are, but a draft must be cut down to one product before it can be finished.
+  - New "Nomor Transportasi" field (max 40 characters), required to finish a receipt. It shows on the detail page, the printout and as a column in the list and its export, and the list search matches it.
+  - The batch number is now the transportation number instead of the generated `KODE-YYMMDD-NN`. If that number was already used for the same product (including by a cancelled receipt), it gets "-2", "-3", and so on.
+  - **Deploy:** run migration `2026_12_09_000001_add_transportation_number_to_goods_receipts_table`.
 
 ### Removed
 - **PO ↔ SO linking** (added 2026-12-07). The "PO Terkait" picker on the SO form and detail page, the "SO Terkait" column and stat cards on the PO list, the "PO Terkait" column on the SO list and the linked SO on the PO detail page are gone. Use the reference number instead. Back to Draft stays.

@@ -6,6 +6,7 @@
             'Nomor' => $goodsReceipt->number,
             'Tanggal' => $goodsReceipt->receipt_date?->format('d/m/Y'),
             'Ref. PO' => $goodsReceipt->purchaseOrder?->number,
+            'No. Transportasi' => $goodsReceipt->transportation_number,
             'Gudang' => $goodsReceipt->warehouse?->name,
         ]"
         :parties="[

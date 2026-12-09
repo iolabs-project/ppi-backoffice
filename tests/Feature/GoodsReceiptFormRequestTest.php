@@ -21,15 +21,25 @@ test('finishing a goods receipt requires at least one item', function () {
     expect($errors)->toHaveKey('details');
 });
 
-test('finishing does not require a batch number, the server generates it', function () {
-    $errors = goodsReceiptErrors([
+test('finishing needs a transportation number instead of a batch number', function () {
+    $input = [
         'status' => 'finished',
         'receipt_date' => '2026-10-25',
         'details' => [['received_quantity' => 5, 'unit_price' => 1000]],
+    ];
+
+    expect(goodsReceiptErrors($input))->toHaveKey('transportation_number')
+        ->and(goodsReceiptErrors($input))->not->toHaveKey('details.0.batch_number')
+        ->and(goodsReceiptErrors([...$input, 'transportation_number' => 'B 1234 XY']))->not->toHaveKeys(['transportation_number', 'details']);
+});
+
+test('finishing allows exactly one product', function () {
+    $line = ['received_quantity' => 5, 'unit_price' => 1000];
+    $errors = goodsReceiptErrors([
+        'status' => 'finished', 'receipt_date' => '2026-10-25', 'transportation_number' => 'B 1234 XY', 'details' => [$line, $line],
     ]);
 
-    expect($errors)->not->toHaveKey('details.0.batch_number')
-        ->and($errors)->not->toHaveKey('details');
+    expect($errors)->toHaveKey('details');
 });
 
 test('a draft can still be saved without items', function () {

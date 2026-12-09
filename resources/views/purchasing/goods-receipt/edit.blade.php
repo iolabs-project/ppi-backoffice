@@ -12,6 +12,7 @@
                     id: goodsReceipt.id || null,
                     number: goodsReceipt.number || null,
                     reference_number: goodsReceipt.reference_number || null,
+                    transportation_number: goodsReceipt.transportation_number || null,
                     receipt_date: goodsReceipt.receipt_date || null,
                     subtotal: goodsReceipt.subtotal || null,
                     note: goodsReceipt.note || null,
@@ -118,13 +119,9 @@
                     return list;
                 },
 
-                // Preview of NumberingService::batchNumber: {product code}-{YYMMDD}-{counter}
-                batchNumberPlaceholder(code) {
-                    if (!code) {
-                        return '-';
-                    }
-                    const date = (this.formData.receipt_date || '').slice(0, 10).replace(/-/g, '').slice(2);
-                    return `${code}-${date || 'YYMMDD'}-XX`;
+                // The batch number is the transportation number (the server adds "-2", "-3"... if it is already used)
+                batchNumberPlaceholder() {
+                    return this.formData.transportation_number || '-';
                 },
 
                 recalc() {
@@ -341,10 +338,10 @@
                 },
 
                 async submitFinish() {
-                    if (this.formData.details.length === 0) {
+                    if (this.formData.details.length !== 1) {
                         Toast.fire({
                             icon: 'error',
-                            title: 'Minimal satu produk harus diterima sebelum menyelesaikan penerimaan.'
+                            title: 'Satu penerimaan barang harus berisi tepat satu produk.'
                         });
                         return;
                     }
@@ -490,13 +487,16 @@
                 </x-misc.field>
                 <x-misc.field label="Nomor Referensi" name="reference_number"><input class="input mono" placeholder="(opsional)"
                         x-model="formData.reference_number" /></x-misc.field>
+                <x-misc.field label="Nomor Transportasi" name="transportation_number" :required="true"><input class="input mono"
+                        maxlength="40" x-model="formData.transportation_number" /></x-misc.field>
             </div>
         </div>
 
         <div class="card" style="overflow:hidden;">
             <div class="card-hd">
-                <div class="display card-hd-title">Daftar Produk</div>
-                <button class="btn btn-ghost btn-sm" @click="addProduct()">
+                <div class="display card-hd-title">Produk</div>
+                {{-- One product per receipt; the button only shows once the row was removed --}}
+                <button class="btn btn-ghost btn-sm" x-show="formData.details.length === 0" @click="addProduct()">
                     <x-misc.icon name="plus" :size="13" />Tambah Produk
                 </button>
             </div>
@@ -556,7 +556,7 @@
                                     <div class="input input--readonly"
                                         style="display:flex; align-items:center; justify-content:space-between; gap:8px; height:32px;">
                                         <span class="mono" style="flex:1; min-width:0; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"
-                                            x-text="batchNumberPlaceholder(item.code)"></span>
+                                            x-text="batchNumberPlaceholder()"></span>
                                         <span class="auto-tag">Auto</span>
                                     </div>
                                 </td>
@@ -610,7 +610,8 @@
                 </table>
             </div>
             <div style="padding:12px 16px; font-size:12px; color:var(--ink-3); line-height:1.7;">
-                <div>• <strong>Nomor Batch</strong> akan otomatis terbuat ketika penerimaan barang <strong>SELESAI</strong>.
+                <div>• Satu penerimaan barang hanya untuk <strong>satu produk</strong>. Buat penerimaan baru untuk produk lain di PO ini.</div>
+                <div>• <strong>Nomor Batch</strong> diambil dari <strong>Nomor Transportasi</strong> saat penerimaan barang <strong>SELESAI</strong>. Jika nomor itu sudah pernah dipakai untuk produk yang sama, akan ditambah akhiran -2, -3, dst.
                 </div>
             </div>
         </div>

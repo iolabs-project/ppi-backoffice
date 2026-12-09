@@ -20,7 +20,6 @@ use App\Models\JournalEntry;
 use App\Models\ProductBatch;
 use App\Models\PurchaseInvoiceItem;
 use App\Models\PurchaseOrder;
-use App\Services\Master\ProductService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -34,14 +33,12 @@ class GoodsReceiptService
     private ExpenseService $expenseService;
     private InventoryService $inventoryService;
     private JournalService $journalService;
-    protected ProductService $productService;
-    public function __construct(PurchaseOrderService $purchaseOrderService, ExpenseService $expenseService, InventoryService $inventoryService, JournalService $journalService, ProductService $productService)
+    public function __construct(PurchaseOrderService $purchaseOrderService, ExpenseService $expenseService, InventoryService $inventoryService, JournalService $journalService)
     {
         $this->purchaseOrderService = $purchaseOrderService;
         $this->expenseService = $expenseService;
         $this->inventoryService = $inventoryService;
         $this->journalService = $journalService;
-        $this->productService = $productService;
     }
     public function generateGoodsReceiptNumber(): string
     {
@@ -60,6 +57,7 @@ class GoodsReceiptService
                 'id',
                 'number',
                 'reference_number',
+                'transportation_number',
                 'receipt_date',
                 'supplier_id',
                 'warehouse_id',
@@ -73,6 +71,7 @@ class GoodsReceiptService
             $query->where(function ($q) use ($search) {
                 $q->where('number', 'like', "%{$search}%")
                     ->orWhere('reference_number', 'like', "%{$search}%")
+                    ->orWhere('transportation_number', 'like', "%{$search}%")
                     ->orWhereHas('supplier', function ($q) use ($search) {
                         $q->where('name', 'like', "%{$search}%");
                     })
@@ -110,9 +109,10 @@ class GoodsReceiptService
             ]);
         }
 
-        // Start the draft with every PO item that still has quantity left, fully received by default
+        // One product per receipt: start the draft with the first PO item that still has quantity left, fully received
         $detailsCollection = $this->purchaseOrderService->fetchPOItemsForGoodsReceipt($purchaseOrder->id)
             ->filter(fn($item) => $item['remaining_quantity'] > 0)
+            ->take(1)
             ->map(fn($item) => [
                 'purchase_order_item_id' => $item['id'],
                 'product_id' => $item['product_id'],
@@ -165,6 +165,7 @@ class GoodsReceiptService
                 'warehouse_id',
                 'number',
                 'reference_number',
+                'transportation_number',
                 'receipt_date',
                 'status',
                 'subtotal',
@@ -190,6 +191,7 @@ class GoodsReceiptService
             });
             $header->update([
                 'reference_number' => $requestCollection->get('reference_number', null),
+                'transportation_number' => $requestCollection->get('transportation_number', null),
                 'receipt_date' => $requestCollection->get('receipt_date'),
                 'status' => $requestCollection->get('status'),
                 'subtotal' => $subtotal,
@@ -298,7 +300,7 @@ class GoodsReceiptService
                 'goods_receipt_id' => $goodsReceipt->id,
                 'purchase_order_item_id' => $item['purchase_order_item_id'],
                 'product_id' => $item['product_id'],
-                'batch_number' => $this->productService->generateBatchNumber($item['product_id'], $goodsReceipt->company_id, $goodsReceipt->receipt_date),
+                'batch_number' => $this->transportationBatchNumber($goodsReceipt->transportation_number, $item['product_id'], $goodsReceipt->company_id),
                 'expected_quantity' => $expectedQty,
                 'shrinkage_quantity' => $expectedQty - $qty,
                 'received_quantity' => $qty,
@@ -318,6 +320,17 @@ class GoodsReceiptService
         }
         $this->expenseService->storeExpenseFromGoodsReceipt($goodsReceipt->id);
         $this->postGRJournal($goodsReceipt, $journalAmount);
+    }
+
+    // The transportation number is the batch number; a number seen before for this product gets "-2", "-3", ...
+    private function transportationBatchNumber(string $transportationNumber, int $productID, int $companyID): string
+    {
+        $batchNumber = $transportationNumber;
+        for ($suffix = 2; $this->validateBatchNumber($batchNumber, $productID, $companyID); $suffix++) {
+            $batchNumber = "{$transportationNumber}-{$suffix}";
+        }
+
+        return $batchNumber;
     }
 
     private function validateBatchNumber(string $batchNumber, int $productID, int $companyID): bool

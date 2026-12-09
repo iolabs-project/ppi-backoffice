@@ -31,7 +31,7 @@
         <div class="table-toolbar">
             <div class="table-search">
                 <span class="table-search__icon"><x-misc.icon name="search" :size="14" /></span>
-                <input class="table-search__input" placeholder="Cari nomor penerimaan / referensi / supplier..." x-model="search"
+                <input class="table-search__input" placeholder="Cari nomor penerimaan / referensi / transportasi / supplier..." x-model="search"
                     x-on:input.debounce.400ms="page = 1; fetchData()" />
             </div>
             <div class="table-toolbar__spacer"></div>
@@ -62,6 +62,7 @@
                         <tr>
                             <th>No. Penerimaan</th>
                             <th>No. Referensi</th>
+                            <th>No. Transportasi</th>
                             <th>Tanggal</th>
                             <th>Ref. PO</th>
                             <th>Supplier</th>
@@ -75,7 +76,7 @@
                     <tbody>
                         <template x-if="loading">
                             <tr>
-                                <td colspan="10" style="text-align:center; color:var(--ink-3); padding:20px;">
+                                <td colspan="11" style="text-align:center; color:var(--ink-3); padding:20px;">
                                     Memuat data...
                                 </td>
                             </tr>
@@ -83,7 +84,7 @@
     
                         <template x-if="!loading && tableData.data.length === 0">
                             <tr>
-                                <td colspan="10" style="text-align:center; color:var(--ink-3); padding:20px;">
+                                <td colspan="11" style="text-align:center; color:var(--ink-3); padding:20px;">
                                     Tidak ada data
                                 </td>
                             </tr>
@@ -94,6 +95,7 @@
                                     @click="window.location = route('purchasings.goods_receipts.show', row.id)">
                                     <td class="mono" style="font-weight:600;" x-text="row.number"></td>
                                     <td class="mono" style="color:var(--ink-3);" x-text="row.reference_number || '-'"></td>
+                                    <td class="mono" style="color:var(--ink-3);" x-text="row.transportation_number || '-'"></td>
                                     <td style="color:var(--ink-3);" x-text="DateUtils.formatDate(row.receipt_date)"></td>
                                     <td class="mono" style="font-weight:600;" x-text="row.purchase_order.number"></td>
                                     <td style="font-weight:500;" x-text="row.supplier?.name ?? '-'"></td>
@@ -365,6 +367,7 @@
                             columns: [
                                 { header: 'No. Penerimaan', value: r => r.number },
                                 { header: 'No. Referensi', value: r => r.reference_number },
+                                { header: 'No. Transportasi', value: r => r.transportation_number },
                                 { header: 'Tanggal', value: r => r.receipt_date },
                                 { header: 'Ref. PO', value: r => r.purchase_order?.number },
                                 { header: 'Supplier', value: r => r.supplier?.name },

@@ -58,7 +58,7 @@ function purchaseLedgerReceive(float $poDiscountPercentage, array $grCosts = [])
     ]);
 
     app(GoodsReceiptService::class)->updateGoodsReceipt(Request::create('/', 'POST', [
-        'receipt_date' => now()->toDateString(), 'status' => 'finished',
+        'receipt_date' => now()->toDateString(), 'status' => 'finished', 'transportation_number' => 'TRK-1',
         'details' => [[
             'purchase_order_item_id' => $purchaseOrderItemID, 'product_id' => $productID,
             'expected_quantity' => 10, 'received_quantity' => 10, 'unit_price' => 1000, 'discount_percentage' => 0,
@@ -72,7 +72,7 @@ function purchaseLedgerReceive(float $poDiscountPercentage, array $grCosts = [])
         'number' => 'PI-1', 'invoice_date' => now(), 'due_date' => now(), 'status' => 'draft', 'created_by' => $user->id,
     ]);
 
-    return compact('companyID', 'supplierID', 'warehouseID', 'productID', 'purchaseOrderItemID', 'goodsReceiptItemID', 'purchaseInvoiceID', 'accounts');
+    return compact('companyID', 'supplierID', 'warehouseID', 'productID', 'purchaseOrderItemID', 'goodsReceiptItemID', 'purchaseInvoiceID', 'accounts', 'purchaseOrderID');
 }
 
 function purchaseLedgerInvoice(array $f, float $quantity, float $unitPrice, float $discountPercentage = 0, array $costs = [], float $taxPercentage = 0): void
@@ -277,4 +277,26 @@ test('cancelling a draft invoice leaves the batch cost alone', function () {
 
     expect(purchaseLedgerBatchCost())->toBe(1000.0)
         ->and(DB::table('inventory_transactions')->where('type', 'cost_adjustment')->count())->toBe(0);
+});
+
+test('the transportation number becomes the batch number, with a suffix when it comes back', function () {
+    $f = purchaseLedgerReceive(0);
+    expect(DB::table('product_batches')->pluck('batch_number')->all())->toBe(['TRK-1']);
+
+    foreach (['GR-2', 'GR-3'] as $number) {
+        $goodsReceiptID = DB::table('goods_receipts')->insertGetId([
+            'company_id' => $f['companyID'], 'purchase_order_id' => $f['purchaseOrderID'], 'supplier_id' => $f['supplierID'],
+            'warehouse_id' => $f['warehouseID'], 'number' => $number, 'receipt_date' => now(), 'status' => 'draft', 'created_by' => auth()->id(),
+        ]);
+        app(GoodsReceiptService::class)->updateGoodsReceipt(Request::create('/', 'POST', [
+            'receipt_date' => now()->toDateString(), 'status' => 'finished', 'transportation_number' => 'TRK-1',
+            'details' => [[
+                'purchase_order_item_id' => $f['purchaseOrderItemID'], 'product_id' => $f['productID'],
+                'expected_quantity' => 1, 'received_quantity' => 1, 'unit_price' => 1000, 'discount_percentage' => 0,
+            ]],
+        ]), $goodsReceiptID);
+    }
+
+    expect(DB::table('product_batches')->orderBy('id')->pluck('batch_number')->all())->toBe(['TRK-1', 'TRK-1-2', 'TRK-1-3'])
+        ->and(DB::table('goods_receipt_items')->orderBy('id')->pluck('batch_number')->all())->toBe(['TRK-1', 'TRK-1-2', 'TRK-1-3']);
 });

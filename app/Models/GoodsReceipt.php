@@ -19,6 +19,7 @@ class GoodsReceipt extends Model
         'warehouse_id',
         'number',
         'reference_number',
+        'transportation_number',
         'receipt_date',
         'status',
         'subtotal',
