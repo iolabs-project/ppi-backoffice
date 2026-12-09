@@ -19,6 +19,7 @@ use App\Models\GoodsReceiptItem;
 use App\Models\JournalEntry;
 use App\Models\ProductBatch;
 use App\Models\PurchaseInvoiceItem;
+use App\Models\PurchaseOrder;
 use App\Services\Master\ProductService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -149,7 +150,7 @@ class GoodsReceiptService
             'items.purchaseOrderItem:id,quantity,received_quantity,discount_percentage,discount_amount,unit_price,total_amount',
             'costs:id,goods_receipt_id,account_id,description,amount,is_inventory_cost',
             'costs.account:id,code,name,category_id',
-            'purchaseOrder:id,number',
+            'purchaseOrder:id,number,discount_percentage',
             'supplier:id,name,code',
             'warehouse:id,name,code',
             'creator:id,username'
@@ -251,11 +252,8 @@ class GoodsReceiptService
         $totalQty = $detailsCollection->sum(function ($item) {
             return $item['received_quantity'];
         });
-        $totalSubtotal = $detailsCollection->sum(function ($item) {
-            $subtotal = $item['received_quantity'] * $item['unit_price'];
-            $discountAmount = DocumentTotals::percentOf($subtotal, $item['discount_percentage'] ?? 0);
-            return $subtotal - $discountAmount;
-        });
+        // The PO header discount lowers every line by the same percentage, so it is shared by line value
+        $headerDiscountPercentage = (float) PurchaseOrder::where('id', $goodsReceipt->purchase_order_id)->value('discount_percentage');
 
         foreach ($costsCollection as $cost) {
             GoodsReceiptCost::create([
@@ -288,7 +286,10 @@ class GoodsReceiptService
 
                 $addtionalCostPerUnit = $qty > 0 ? ($additionalCost * $qtyRatio) / $qty : 0;
 
-                $unitCost = $unitPrice - ($qty > 0 ? $unitDiscountAmount / $qty : 0) + $addtionalCostPerUnit;
+                $lineNet = $subtotal - $unitDiscountAmount;
+                $headerDiscountShare = $lineNet * $headerDiscountPercentage / 100;
+
+                $unitCost = ($lineNet - $headerDiscountShare) / $qty + $addtionalCostPerUnit;
             }
 
             $goodsReceiptItem = GoodsReceiptItem::create([

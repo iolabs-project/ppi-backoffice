@@ -209,14 +209,14 @@ class PurchaseInvoiceService
             }
 
             if ($request->status === PurchaseInvoiceStatus::OPEN->value) {
-                $this->inventoryService->updateUnitCostFromPI($purchaseInvoice);
+                $costCorrection = $this->inventoryService->updateUnitCostFromPI($purchaseInvoice);
 
                 $this->purchaseOrderService->decrementDownPaymentRemainingAmount(
                     purchaseOrderID: $purchaseInvoice->purchase_order_id,
                     amount: $downpaymentAmount
                 );
 
-                $this->postPIJournal($purchaseInvoice);
+                $this->postPIJournal($purchaseInvoice, $costCorrection);
             }
         });
     }
@@ -336,58 +336,45 @@ class PurchaseInvoiceService
         });
     }
 
-    private function postPIJournal(PurchaseInvoice $purchaseInvoice): void
+    // Clears GRNI at exactly what the GR booked for the invoiced units. The difference between the
+    // invoice and the GR (price change, header discount, inventory costs) goes to Inventory for units
+    // still in stock and to COGS for units already sold, so the ledger follows the batch costs.
+    private function postPIJournal(PurchaseInvoice $purchaseInvoice, array $costCorrection): void
     {
         $purchaseInvoice->load(['items', 'costs']);
-        $payableAccountID = AccountSetting::where('company_id', config('context.selected_company_id'))
-            ->where('setting_key', AccountSettingEnum::ACCOUNT_PAYABLE->value)
+        $accountID = fn(AccountSettingEnum $setting) => AccountSetting::where('company_id', config('context.selected_company_id'))
+            ->where('setting_key', $setting->value)
             ->value('account_id');
+
+        $payableAccountID = $accountID(AccountSettingEnum::ACCOUNT_PAYABLE);
         $payableAmount = $purchaseInvoice->items->sum('total_amount') + $purchaseInvoice->costs->sum('amount')
             + $purchaseInvoice->tax_amount - $purchaseInvoice->discount_amount;
+        $taxAmount = (float) $purchaseInvoice->tax_amount;
+        $otherCosts = $purchaseInvoice->costs->where('is_inventory_cost', false);
 
-        $grniAccountID = AccountSetting::where('company_id', config('context.selected_company_id'))
-            ->where('setting_key', AccountSettingEnum::GRNI->value)
-            ->value('account_id');
-        $grniAmount = $purchaseInvoice->items->sum('total_amount');
-
-        $taxAccountID = AccountSetting::where('company_id', config('context.selected_company_id'))
-            ->where('setting_key', AccountSettingEnum::INPUT_TAX->value)
-            ->value('account_id');
-        $taxAmount = $purchaseInvoice->tax_amount;
-
-        $discountAccountID = AccountSetting::where('company_id', config('context.selected_company_id'))
-            ->where('setting_key', AccountSettingEnum::PURCHASE_DISCOUNT->value)
-            ->value('account_id');
-        $discountAmount = $purchaseInvoice->discount_amount;
+        $grniAmount = round($costCorrection['grni'], 2);
+        $inventoryAmount = round($costCorrection['inventory'], 2);
+        // COGS takes the rest so the entry always balances; it differs from the sold share only by rounding
+        $cogsAmount = round($payableAmount - $taxAmount - $otherCosts->sum('amount') - $grniAmount - $inventoryAmount, 2);
 
         $journalItems = [];
-        if ($grniAmount > 0) {
-            $journalItems[] = [
-                'account_id' => $grniAccountID,
-                'debit' => $grniAmount,
-            ];
-        }
+        // A negative amount (invoice cheaper than the GR) is posted on the credit side
+        $addLine = function (?int $accountID, float $amount) use (&$journalItems) {
+            if (abs($amount) < 0.005) {
+                return;
+            }
+            $journalItems[] = $amount > 0
+                ? ['account_id' => $accountID, 'debit' => $amount]
+                : ['account_id' => $accountID, 'credit' => -$amount];
+        };
 
-        foreach ($purchaseInvoice->costs as $cost) {
-            $journalItems[] = [
-                'account_id' => $cost->account_id,
-                'debit' => $cost->amount,
-            ];
+        $addLine($accountID(AccountSettingEnum::GRNI), $grniAmount);
+        $addLine($accountID(AccountSettingEnum::INVENTORY), $inventoryAmount);
+        $addLine($accountID(AccountSettingEnum::COGS), $cogsAmount);
+        foreach ($otherCosts as $cost) {
+            $addLine($cost->account_id, (float) $cost->amount);
         }
-
-        if ($taxAmount > 0) {
-            $journalItems[] = [
-                'account_id' => $taxAccountID,
-                'debit' => $taxAmount,
-            ];
-        }
-
-        if ($discountAmount > 0) {
-            $journalItems[] = [
-                'account_id' => $discountAccountID,
-                'credit' => $discountAmount,
-            ];
-        }
+        $addLine($accountID(AccountSettingEnum::INPUT_TAX), $taxAmount);
 
         $journalItems[] = [
             'account_id' => $payableAccountID,

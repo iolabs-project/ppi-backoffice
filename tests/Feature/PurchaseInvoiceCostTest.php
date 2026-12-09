@@ -186,7 +186,7 @@ test('header discount is shared by value and inventory costs by quantity', funct
 test('opening a purchase invoice corrects the batch cost', function () {
     $f = piCostFixture([['received' => 10, 'onHand' => 10, 'cost' => 500]]);
     $categoryID = DB::table('account_categories')->insertGetId(['name' => 'Akun']);
-    foreach ([AccountSettingEnum::ACCOUNT_PAYABLE, AccountSettingEnum::GRNI, AccountSettingEnum::INPUT_TAX, AccountSettingEnum::PURCHASE_DISCOUNT] as $setting) {
+    foreach ([AccountSettingEnum::ACCOUNT_PAYABLE, AccountSettingEnum::GRNI, AccountSettingEnum::INPUT_TAX, AccountSettingEnum::INVENTORY, AccountSettingEnum::COGS] as $setting) {
         $accountID = DB::table('chart_of_accounts')->insertGetId([
             'company_id' => $f['companyID'], 'category_id' => $categoryID, 'code' => $setting->value, 'name' => $setting->value,
         ]);

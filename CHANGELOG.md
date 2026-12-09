@@ -9,6 +9,14 @@ Each entry should say what changed for the user, plus anything a deployer must d
 ## [Unreleased]
 
 ### Fixed
+- **Goods receipt HPP now includes the PO header discount.**
+  - Before, a 10% PO discount was ignored at receipt, so the batch cost and the GR journal stayed 10% too high until the invoice arrived.
+  - The discount is shared over the lines by value. The HPP preview on the goods receipt form shows the same number.
+- **Purchase invoice journal now matches the stock value.**
+  - GRNI is cleared at exactly what the goods receipt booked, so it no longer stays open when the invoice price differs.
+  - The price difference goes to **Inventory** for units still in stock and to **HPP (COGS)** for units already sold. A lower invoice price is credited.
+  - The PI header discount is now part of the inventory cost and is no longer posted to the purchase discount account. Inventory costs on the invoice now clear GRNI instead of being debited to their own account. Non-inventory costs and tax are posted as before.
+  - **Deploy:** the Inventory and HPP (COGS) accounts must be set in Pengaturan Akun before a purchase invoice is opened. Invoices and receipts posted before this change keep their old journals.
 - **HPP correction when a purchase invoice is opened.**
   - A partial invoice no longer lowers the batch cost. Before, invoicing 4 of 10 units at the receipt price could turn the cost negative.
   - Units sold before the invoice keep their share of a price change, so the stock left gets the invoiced price instead of more.

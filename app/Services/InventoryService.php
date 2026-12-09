@@ -615,12 +615,15 @@ class InventoryService
     // Corrects each received batch to the price the supplier actually invoiced.
     // Each PI line is compared with its own GR line, so a partial invoice, stock already sold,
     // or another product on the same invoice can't skew the result.
-    public function updateUnitCostFromPI(PurchaseInvoice $pi): void
+    // Returns what the PI journal needs: the GRNI the GR booked for these units, and the price
+    // difference split into the part still in stock (inventory) and the part already sold (cogs).
+    public function updateUnitCostFromPI(PurchaseInvoice $pi): array
     {
+        $result = ['grni' => 0.0, 'inventory' => 0.0, 'cogs' => 0.0];
         $pi->load(['items.goodsReceiptItem:id,unit_cost', 'costs']);
         $items = $pi->items->filter(fn($item) => (float) $item->quantity > 0 && $item->goodsReceiptItem);
         if ($items->isEmpty()) {
-            return;
+            return $result;
         }
 
         // Header discount is shared by line value and inventory costs by quantity, the same way the GR shares its costs
@@ -638,6 +641,7 @@ class InventoryService
                 - ($subtotal > 0 ? $headerDiscount * $lineTotal / $subtotal : 0)
                 + ($totalQty > 0 ? $inventoryCost * $qty / $totalQty : 0);
             $invoicedUnitCost = $lineNet / $qty;
+            $result['grni'] += $qty * (float) $item->goodsReceiptItem->unit_cost;
             $grItemID = $item->goods_receipt_item_id;
             $valueChangeByGRItem[$grItemID] = ($valueChangeByGRItem[$grItemID] ?? 0)
                 + $qty * ($invoicedUnitCost - (float) $item->goodsReceiptItem->unit_cost);
@@ -658,6 +662,7 @@ class InventoryService
             // Spread over every unit received, so units already sold keep their share instead of pushing it onto the stock left
             $unitCost = $batch->unit_cost + $valueChange / $receivedQty;
             $batch->update(['unit_cost' => $unitCost]);
+            $result['inventory'] += $batch->productBatchStocks->sum('quantity') * $valueChange / $receivedQty;
 
             foreach ($batch->productBatchStocks as $stock) {
                 if ($stock->quantity <= 0) {
@@ -692,6 +697,11 @@ class InventoryService
                 $this->recalculateMovingAverageCost(companyID: $batch->company_id, productID: $batch->product_id, warehouseID: $stock->warehouse_id);
             }
         }
+
+        // Whatever didn't land on stock still held belongs to units already sold
+        $result['cogs'] = array_sum($valueChangeByGRItem) - $result['inventory'];
+
+        return $result;
     }
 
     private function recalculateMovingAverageCost(int $companyID, int $productID, int $warehouseID): float | int

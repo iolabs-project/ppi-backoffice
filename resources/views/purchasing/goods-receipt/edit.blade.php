@@ -183,9 +183,12 @@
                             (additionalCost * qtyRatio) / qty :
                             0;
 
+                        // Same as the server: line discount, then the PO header discount on what is left
+                        const lineNet = qty * this.n(d.unit_price) - this.n(d.discount_amount);
+                        const headerDiscountPercentage = this.n(goodsReceipt.purchase_order?.discount_percentage);
+
                         d.unit_cost =
-                            this.n(d.unit_price) -
-                            (qty > 0 ? this.n(d.discount_amount) / qty : 0) +
+                            (lineNet - lineNet * headerDiscountPercentage / 100) / qty +
                             additionalCostPerUnit;
 
                         d.unit_cost = Math.round(d.unit_cost);

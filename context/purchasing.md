@@ -286,12 +286,12 @@ When GR status changes to **Finished** (in `finalizeGoodsReceipt`):
 2. **Batch Validation**: Checks `GoodsReceiptItem.batch_number` unique per product per company using `validateBatchNumber()`
 3. **Unit Cost Calculation**:
    ```
-   qtyRatio = qty / totalQty
-   valueRatio = (total) / totalSubtotal
-   additionalCostPerUnit = (additionalCost * qtyRatio) / qty
-   discountAmountPerUnit = (discountAmount * valueRatio) / qty
-   unitCost = unitPrice - (unitDiscountAmount / qty) + additionalCostPerUnit - discountAmountPerUnit
+   lineNet               = qty × unitPrice − lineDiscount
+   headerDiscountShare   = lineNet × PO.discount_percentage / 100
+   additionalCostPerUnit = (inventoryCosts × qty / totalQty) / qty
+   unitCost              = (lineNet − headerDiscountShare) / qty + additionalCostPerUnit
    ```
+   The GR form's HPP preview (`calculateHPP` in `goods-receipt/edit.blade.php`) uses the same formula.
 4. **Creates ProductBatch**: Links to GR item, stores quantity & unit_cost
 5. **Creates InventoryTransaction**:
    - type: 'purchase', direction: 1 (in)
@@ -383,7 +383,7 @@ Older ERP-style routes under `/pembelian` prefix using `ErpDataService`:
    - GR: `expected_quantity` vs `received_quantity` → `shrinkage_quantity`
 3. **Down Payment**: PO tracks `down_payment_amount` & `down_payment_remaining_amount`; PI reduces remaining on OPEN and restores on Cancel
 4. **Batch Tracking**: Required on GR finish (validateBatchNumber); creates ProductBatch for inventory valuation
-5. **Unit Cost Calculation**: Allocates additional costs proportionally by quantity ratio and discount proportionally by value ratio during GR finalize
+5. **Unit Cost Calculation**: During GR finalize, inventory costs are shared by quantity and the PO header discount by line value
 6. **Auto-close PO**: When all items have `received_quantity >= quantity` (checked via `whereDoesntHave`)
 7. **PI Status Effects on OPEN**:
    - Increments `PurchaseOrderItem.invoiced_quantity` for each item
@@ -396,7 +396,14 @@ Older ERP-style routes under `/pembelian` prefix using `ErpDataService`:
      ```
      - Spread over every unit received, so partial invoices add up and sold units keep their share
      - Writes a `cost_adjustment` transaction per warehouse still holding the batch and recalculates the moving average
-     - The share of sold units is not journaled yet, and cancelling the PI does not reverse the correction
+     - Returns `grni`, `inventory` and `cogs` amounts for the PI journal
+     - Cancelling the PI reverses its journal but does not reverse the batch cost correction
+   - PI journal (`postPIJournal`):
+     - Debit GRNI = Σ qty × `goods_receipt_items.unit_cost` (exactly what the GR booked)
+     - Debit/credit Inventory = price difference × units still in stock
+     - Debit/credit COGS = the rest of the price difference (units already sold), also absorbs rounding
+     - Debit each non-inventory cost to its account, debit input tax, credit payable
+     - The header discount and inventory costs are inside the price difference; the purchase discount account is not used
 8. **Cancellation Rules**:
    - PO: Draft → Cancelled needs `purchasing.purchase-orders.delete`. Open → Cancelled is Super Admin only
      - Refused while any PI has a payment (void the payments first)
