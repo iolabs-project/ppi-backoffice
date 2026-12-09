@@ -16,10 +16,14 @@ Each entry should say what changed for the user, plus anything a deployer must d
   - **Product page:** a new "HPP & Proyeksi" section shows current HPP, incoming qty, projected HPP, the per-warehouse figures and the Open POs behind it.
   - **PO form:** under each line's Est. HPP, "HPP gudang X → Y" shows the selected warehouse's HPP now and after this PO and the other Open POs arrive. Hover for the breakdown.
   - Nothing is stored: stock, batches and journals are untouched.
+- **Reference number on every document list.** PO, Penerimaan Barang, Tagihan Pembelian, SO, Pengiriman and Tagihan Penjualan lists have a "No. Referensi" column, the search matches it, and the Excel export includes it.
+
+### Removed
+- **PO ↔ SO linking** (added 2026-12-07). The "PO Terkait" picker on the SO form and detail page, the "SO Terkait" column and stat cards on the PO list, the "PO Terkait" column on the SO list and the linked SO on the PO detail page are gone. Use the reference number instead. Back to Draft stays.
+  - **Deploy:** run migration `2026_12_09_000000_drop_sales_order_id_from_purchase_orders_table`. It drops `purchase_orders.sales_order_id`, so existing PO–SO links are lost.
 
 ### Fixed
 - **PO links on the product page.** The Open PO numbers under "HPP & Proyeksi" showed as default blue underlined links. They now use the app's ink colour with a yellow underline on hover. Users without permission to view POs see the number as plain text instead of a link that ends in an error.
-- **PO list stat cards on phones.** "PO Aktif", "Terhubung ke SO" and "Belum Terhubung" stayed three across on a phone, so the last card was cut off. They now stack one per row on small screens; desktop keeps three across.
 - **Dark summary card text.** On the Stok and Biaya pages, the number and label on the dark "Total" card were dark on dark and hard to read. They are light again.
 - **Cancelling a purchase invoice now undoes its HPP correction.**
   - Before, the batch kept the invoiced cost after the invoice was cancelled, so HPP and the inventory account no longer matched.

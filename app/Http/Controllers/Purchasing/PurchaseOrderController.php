@@ -49,15 +49,6 @@ class PurchaseOrderController extends Controller
     public function datatable(Request $request)
     {
         $data = $this->purchaseOrderService->fetchPurchaseOrderTableData($request);
-
-        // Only the PO list asks for the SO link cards; other pickers reuse this endpoint
-        if ($request->boolean('with_link_stats')) {
-            return response()->json([
-                ...$data->toArray(),
-                'link_stats' => $this->purchaseOrderService->fetchSalesOrderLinkStats($request),
-            ]);
-        }
-
         return response()->json($data);
     }
 

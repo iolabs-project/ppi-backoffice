@@ -59,6 +59,7 @@ class GoodsReceiptService
             ->select(
                 'id',
                 'number',
+                'reference_number',
                 'receipt_date',
                 'supplier_id',
                 'warehouse_id',
@@ -71,6 +72,7 @@ class GoodsReceiptService
             $search = $request->input('search');
             $query->where(function ($q) use ($search) {
                 $q->where('number', 'like', "%{$search}%")
+                    ->orWhere('reference_number', 'like', "%{$search}%")
                     ->orWhereHas('supplier', function ($q) use ($search) {
                         $q->where('name', 'like', "%{$search}%");
                     })

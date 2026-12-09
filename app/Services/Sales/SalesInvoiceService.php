@@ -52,6 +52,7 @@ class SalesInvoiceService
             ->select(
                 'id',
                 'number',
+                'reference_number',
                 'invoice_date',
                 'due_date',
                 'customer_id',
@@ -65,6 +66,7 @@ class SalesInvoiceService
             $search = $request->input('search');
             $query->where(function ($q) use ($search) {
                 $q->where('number', 'like', "%{$search}%")
+                    ->orWhere('reference_number', 'like', "%{$search}%")
                     ->orWhereHas('customer', function ($q) use ($search) {
                         $q->where('name', 'like', "%{$search}%");
                     })

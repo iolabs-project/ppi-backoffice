@@ -113,7 +113,6 @@ Route::middleware('auth')->group(function () {
                 Route::post('/open', 'open')->middleware('permission:sales.sales-orders.edit')->name('open');
                 Route::post('/close', 'close')->middleware('permission:sales.sales-orders.edit')->name('close');
                 Route::post('/draft', 'revertToDraft')->middleware('permission:sales.sales-orders.edit')->name('draft');
-                Route::put('/purchase-orders', 'updatePurchaseOrders')->middleware('permission:sales.sales-orders.edit')->name('purchase_orders');
                 Route::post('/cancel', 'cancel')->middleware('permission:sales.sales-orders.delete')->name('cancel');
             });
         });

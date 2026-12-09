@@ -47,7 +47,6 @@ class PurchaseOrderService
             'items:id,purchase_order_id,product_id,quantity,received_quantity',
             'warehouse:id,name,code',
             'supplier:id,name,code',
-            'salesOrder:id,number',
             'goodsReceipts' => function ($query) {
                 $query->select('id', 'purchase_order_id', 'status')
                     ->where('status', '<>', GoodsReceiptStatus::CANCELLED->value);
@@ -59,7 +58,7 @@ class PurchaseOrderService
                 'order_date',
                 'supplier_id',
                 'warehouse_id',
-                'sales_order_id',
+                'reference_number',
                 'due_date',
                 'total_amount',
                 'status'
@@ -74,12 +73,6 @@ class PurchaseOrderService
             $query->where('status', $request->input('status'));
         }
 
-        if ($request->input('link') === 'linked') {
-            $query->linkedToSalesOrder();
-        } elseif ($request->input('link') === 'unlinked') {
-            $query->awaitingSalesOrder();
-        }
-
         if ($request->filled('is_receivable') && $request->input('is_receivable')){
             $query->receivable();
         }
@@ -92,34 +85,13 @@ class PurchaseOrderService
         return $query;
     }
 
-    /**
-     * How many POs in the list are linked to an SO and how many still wait for one. Follows the
-     * search and date filters but not the status/link filters, so the cards stay a fixed overview.
-     */
-    public function fetchSalesOrderLinkStats(Request $request): array
-    {
-        $count = function (string $scope) use ($request) {
-            $query = PurchaseOrder::query()->{$scope}();
-            $this->applySearchAndDateFilters($query, $request);
-            return $query->count();
-        };
-
-        $linked = $count('linkedToSalesOrder');
-        $unlinked = $count('awaitingSalesOrder');
-
-        return [
-            'linked' => $linked,
-            'unlinked' => $unlinked,
-            'total' => $linked + $unlinked,
-        ];
-    }
-
     private function applySearchAndDateFilters($query, Request $request): void
     {
         if ($request->filled('search')) {
             $search = $request->input('search');
             $query->where(function ($q) use ($search) {
                 $q->where('number', 'like', "%{$search}%")
+                    ->orWhere('reference_number', 'like', "%{$search}%")
                     ->orWhereHas('supplier', function ($q) use ($search) {
                         $q->where('name', 'like', "%{$search}%");
                     })
@@ -149,7 +121,6 @@ class PurchaseOrderService
             'supplier:id,name,code',
             'warehouse:id,name,code',
             'creator:id,username',
-            'salesOrder:id,number,status',
             'goodsReceipts' => function ($query) {
                 $query->select('id', 'purchase_order_id', 'status')
                     ->where('status', '<>', GoodsReceiptStatus::CANCELLED->value);
@@ -160,7 +131,6 @@ class PurchaseOrderService
                 'company_id',
                 'supplier_id',
                 'warehouse_id',
-                'sales_order_id',
                 'number',
                 'reference_number',
                 'order_date',
@@ -412,13 +382,7 @@ class PurchaseOrderService
                     ->update(['status' => CashTransactionStatusEnum::CANCELLED->value]);
             }
 
-            // A cancelled PO is no longer a reference for its SO
-            $attributes = ['status' => $status];
-            if ($status === PurchaseOrderStatus::CANCELLED->value) {
-                $attributes['sales_order_id'] = null;
-            }
-
-            $purchaseOrder->update($attributes);
+            $purchaseOrder->update(['status' => $status]);
         });
     }
 

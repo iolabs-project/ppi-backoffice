@@ -19,15 +19,6 @@
                 <div class="order-sub">
                     Dibuat {{ $purchaseOrder->created_at->translatedFormat('d M Y') }} oleh <span
                         style="font-weight:600;">{{ $purchaseOrder->creator->username }}</span>
-                    @if ($purchaseOrder->salesOrder)
-                        · SO Terkait:
-                        @can('sales.sales-orders.view')
-                            <a href="{{ route('sales.sales_orders.show', $purchaseOrder->salesOrder->id) }}" class="mono"
-                                style="font-weight:600;">{{ $purchaseOrder->salesOrder->number }}</a>
-                        @else
-                            <span class="mono" style="font-weight:600;">{{ $purchaseOrder->salesOrder->number }}</span>
-                        @endcan
-                    @endif
                 </div>
             </div>
             <div class="order-actions">

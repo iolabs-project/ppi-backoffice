@@ -140,11 +140,6 @@ class SalesOrder extends Model
         return $this->hasMany(DeliveryOrder::class);
     }
 
-    public function purchaseOrders()
-    {
-        return $this->hasMany(PurchaseOrder::class);
-    }
-
     #[Scope]
     protected function invoicable(Builder $query): void
     {

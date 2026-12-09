@@ -31,7 +31,7 @@
         <div class="table-toolbar">
             <div class="table-search">
                 <span class="table-search__icon"><x-misc.icon name="search" :size="14" /></span>
-                <input class="table-search__input" placeholder="Cari nomor tagihan / customer..."
+                <input class="table-search__input" placeholder="Cari nomor tagihan / referensi / customer..."
                     x-model="search" x-on:input.debounce.400ms="page = 1; fetchData()" />
             </div>
             <div class="table-toolbar__spacer"></div>
@@ -63,6 +63,7 @@
                     <thead>
                         <tr>
                             <th>No. Tagihan</th>
+                            <th>No. Referensi</th>
                             <th>Tanggal</th>
                             <th>Ref. SO</th>
                             <th>Pelanggan</th>
@@ -75,7 +76,7 @@
                     <tbody>
                         <template x-if="loading">
                             <tr>
-                                <td colspan="8" style="text-align:center; color:var(--ink-3); padding:20px;">
+                                <td colspan="9" style="text-align:center; color:var(--ink-3); padding:20px;">
                                     Memuat data...
                                 </td>
                             </tr>
@@ -83,7 +84,7 @@
     
                         <template x-if="!loading && tableData.data.length === 0">
                             <tr>
-                                <td colspan="8" style="text-align:center; color:var(--ink-3); padding:20px;">
+                                <td colspan="9" style="text-align:center; color:var(--ink-3); padding:20px;">
                                     Tidak ada data
                                 </td>
                             </tr>
@@ -93,6 +94,7 @@
                                 <tr class="row-tap" x-show="filter === 'all' || filter === row.status"
                                     @click="row.status === '{{ $draft }}' ? window.location = route('sales.sales_invoices.edit', row.id) : null">
                                     <td class="mono" style="font-weight:600;" x-text="row.number"></td>
+                                    <td class="mono" style="color:var(--ink-3);" x-text="row.reference_number || '-'"></td>
                                     <td style="color:var(--ink-3);" x-text="DateUtils.formatDate(row.invoice_date)"></td>
                                     <td class="mono" style="font-weight:600;" x-text="row.sales_order.number"></td>
                                     <td style="font-weight:500;" x-text="row.customer?.name ?? '-'"></td>
@@ -350,6 +352,7 @@
                             }),
                             columns: [
                                 { header: 'No. Tagihan', value: r => r.number },
+                                { header: 'No. Referensi', value: r => r.reference_number },
                                 { header: 'Tanggal', value: r => r.invoice_date },
                                 { header: 'Ref. SO', value: r => r.sales_order?.number },
                                 { header: 'Pelanggan', value: r => r.customer?.name },

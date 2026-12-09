@@ -21,7 +21,6 @@ class PurchaseOrder extends Model
         'company_id',
         'supplier_id',
         'warehouse_id',
-        'sales_order_id',
         'number',
         'reference_number',
         'order_date',
@@ -114,11 +113,6 @@ class PurchaseOrder extends Model
         return $this->belongsTo(Warehouse::class, 'warehouse_id');
     }
 
-    public function salesOrder()
-    {
-        return $this->belongsTo(SalesOrder::class);
-    }
-
     public function creator()
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -143,38 +137,6 @@ class PurchaseOrder extends Model
             })
                 ->whereNotIn('status', [PurchaseOrderStatus::DRAFT->value, PurchaseOrderStatus::CANCELLED->value]);
         });
-    }
-
-    // Free open/closed POs of the company, plus the ones already on this SO (kept even if sent back to draft)
-    #[Scope]
-    protected function linkableToSalesOrder(Builder $query, int $companyID, ?int $salesOrderID = null): void
-    {
-        $query->where('company_id', $companyID)
-            ->where(function ($q) use ($salesOrderID) {
-                $q->where(function ($q) {
-                    $q->whereNull('sales_order_id')
-                        ->whereIn('status', [PurchaseOrderStatus::OPEN->value, PurchaseOrderStatus::CLOSED->value]);
-                });
-                if ($salesOrderID) {
-                    $q->orWhere('sales_order_id', $salesOrderID);
-                }
-            });
-    }
-
-    // Not cancelled and pointing at an SO
-    #[Scope]
-    protected function linkedToSalesOrder(Builder $query): void
-    {
-        $query->whereNotNull('sales_order_id')
-            ->where('status', '<>', PurchaseOrderStatus::CANCELLED->value);
-    }
-
-    // Open/closed POs that could be linked but have no SO yet
-    #[Scope]
-    protected function awaitingSalesOrder(Builder $query): void
-    {
-        $query->whereNull('sales_order_id')
-            ->whereIn('status', [PurchaseOrderStatus::OPEN->value, PurchaseOrderStatus::CLOSED->value]);
     }
 
     #[Scope]

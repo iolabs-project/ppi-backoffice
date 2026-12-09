@@ -54,6 +54,7 @@ class PurchaseInvoiceService
             ->select(
                 'id',
                 'number',
+                'reference_number',
                 'invoice_date',
                 'due_date',
                 'supplier_id',
@@ -67,6 +68,7 @@ class PurchaseInvoiceService
             $search = $request->input('search');
             $query->where(function ($q) use ($search) {
                 $q->where('number', 'like', "%{$search}%")
+                    ->orWhere('reference_number', 'like', "%{$search}%")
                     ->orWhereHas('supplier', function ($q) use ($search) {
                         $q->where('name', 'like', "%{$search}%");
                     })

@@ -59,6 +59,7 @@ class DeliveryOrderService
             ->select(
                 'id',
                 'number',
+                'reference_number',
                 'delivery_date',
                 'customer_id',
                 'warehouse_id',
@@ -70,6 +71,7 @@ class DeliveryOrderService
             $search = $request->input('search');
             $query->where(function ($q) use ($search) {
                 $q->where('number', 'like', "%{$search}%")
+                    ->orWhere('reference_number', 'like', "%{$search}%")
                     ->orWhereHas('customer', function ($q) use ($search) {
                         $q->where('name', 'like', "%{$search}%");
                     })

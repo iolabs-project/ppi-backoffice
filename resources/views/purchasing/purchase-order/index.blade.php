@@ -21,29 +21,6 @@
             </div>
         </div>
 
-        {{-- SO link overview: counts follow the search and date filters; a card click filters the list --}}
-        <div class="stat-cards">
-            <button type="button" class="stat-card" :class="linkFilter === 'all' && 'stat-card--active'"
-                @click="setLinkFilter('all')">
-                <span class="stat-card__label"><span class="chip-dot dot-neutral"></span>PO Aktif</span>
-                <span class="stat-card__value" x-text="linkStats ? linkStats.total : '–'"></span>
-                <span class="stat-card__hint">Open/Closed, atau sudah terhubung ke SO</span>
-            </button>
-            <button type="button" class="stat-card stat-card--ok" :class="linkFilter === 'linked' && 'stat-card--active'"
-                @click="setLinkFilter('linked')">
-                <span class="stat-card__label"><span class="chip-dot dot-ok"></span>Terhubung ke SO</span>
-                <span class="stat-card__value" x-text="linkStats ? linkStats.linked : '–'"></span>
-                <span class="stat-card__bar"><span :style="{ width: linkedPercent() + '%' }"></span></span>
-                <span class="stat-card__hint" x-text="linkStats && linkStats.total ? linkedPercent() + '% dari PO aktif' : 'Belum ada PO aktif'"></span>
-            </button>
-            <button type="button" class="stat-card stat-card--warn" :class="linkFilter === 'unlinked' && 'stat-card--active'"
-                @click="setLinkFilter('unlinked')">
-                <span class="stat-card__label"><span class="chip-dot dot-warn"></span>Belum Terhubung</span>
-                <span class="stat-card__value" x-text="linkStats ? linkStats.unlinked : '–'"></span>
-                <span class="stat-card__hint">Open/Closed yang belum punya SO</span>
-            </button>
-        </div>
-
         <div class="filter-pills">
             @foreach ($status as $s)
                 <button x-on:click="setStatus('{{ $s['id'] }}')"
@@ -56,7 +33,7 @@
         <div class="table-toolbar">
             <div class="table-search">
                 <span class="table-search__icon"><x-misc.icon name="search" :size="14" /></span>
-                <input class="table-search__input" placeholder="Cari nomor PO / vendor..." x-model="search"
+                <input class="table-search__input" placeholder="Cari nomor PO / referensi / vendor..." x-model="search"
                     x-on:input.debounce.400ms="page = 1; fetchData()" />
             </div>
             <div class="table-toolbar__spacer"></div>
@@ -86,7 +63,7 @@
                     <thead>
                         <tr>
                             <th>Nomor PO</th>
-                            <th>SO Terkait</th>
+                            <th>No. Referensi</th>
                             <th>Tanggal</th>
                             <th>Vendor</th>
                             <th>Gudang</th>
@@ -120,22 +97,7 @@
                                 <tr class="row-tap" x-show="filter === 'all' || filter === row.status"
                                     @click="window.location = route('purchasings.purchase_orders.show', row.id)">
                                     <td class="mono" style="font-weight:600;" x-text="row.number"></td>
-                                    <td>
-                                        <template x-if="row.sales_order && row.status !== '{{ $cancelled }}'">
-                                            <span class="chip chip-ok">
-                                                <span class="chip-dot dot-ok"></span>
-                                                <span class="mono" x-text="row.sales_order.number"></span>
-                                            </span>
-                                        </template>
-                                        <template x-if="!row.sales_order && (row.status === 'open' || row.status === 'closed')">
-                                            <span class="chip chip-warn">
-                                                <span class="chip-dot dot-warn"></span>Belum terhubung
-                                            </span>
-                                        </template>
-                                        <template x-if="!(row.sales_order && row.status !== '{{ $cancelled }}') && !(!row.sales_order && (row.status === 'open' || row.status === 'closed'))">
-                                            <span style="color:var(--ink-4);">-</span>
-                                        </template>
-                                    </td>
+                                    <td class="mono" style="color:var(--ink-3);" x-text="row.reference_number || '-'"></td>
                                     <td style="color:var(--ink-3);" x-text="DateUtils.formatDate(row.order_date)"></td>
                                     <td style="font-weight:500;" x-text="row.supplier?.name ?? '-'"></td>
                                     <td style="color:var(--ink-3);" x-text="row.warehouse?.name ?? '-'"></td>
@@ -341,8 +303,6 @@
                 page: 1,
                 perPage: 10,
                 filter: 'all',
-                linkFilter: 'all',
-                linkStats: null,
                 search: '',
                 showFilters: false,
                 dateFrom: '',
@@ -378,18 +338,6 @@
                     };
                 },
 
-                linkedPercent() {
-                    return this.linkStats && this.linkStats.total
-                        ? Math.round(this.linkStats.linked / this.linkStats.total * 100)
-                        : 0;
-                },
-
-                async setLinkFilter(value) {
-                    this.linkFilter = value;
-                    this.page = 1;
-                    await this.fetchData();
-                },
-
                 async setStatus(statusId) {
                     this.filter = statusId;
                     this.page = 1;
@@ -405,7 +353,6 @@
                     return ExportUtils.runExport(async () => {
                         const rows = await ExportUtils.fetchAllRows(route('purchasings.purchase_orders.datatable'), {
                             status: this.filter,
-                            link: this.linkFilter,
                             search: this.search,
                             start_date: this.dateFrom,
                             end_date: this.dateTo,
@@ -421,7 +368,7 @@
                             }),
                             columns: [
                                 { header: 'Nomor PO', value: r => r.number },
-                                { header: 'SO Terkait', value: r => r.sales_order?.number ?? '' },
+                                { header: 'No. Referensi', value: r => r.reference_number },
                                 { header: 'Tanggal', value: r => r.order_date },
                                 { header: 'Vendor', value: r => r.supplier?.name },
                                 { header: 'Gudang', value: r => r.warehouse?.name },
@@ -445,14 +392,11 @@
                                 page: this.page,
                                 per_page: this.perPage,
                                 status: this.filter,
-                                link: this.linkFilter,
-                                with_link_stats: 1,
                                 search: this.search,
                                 start_date: this.dateFrom,
                                 end_date: this.dateTo,
                             },
                         });
-                        this.linkStats = response.data.link_stats ?? null;
                         console.log('Response data:', response.data);
                         this.tableData = response.data;
                     } catch (error) {

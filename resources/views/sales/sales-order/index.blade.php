@@ -33,7 +33,7 @@
         <div class="table-toolbar">
             <div class="table-search">
                 <span class="table-search__icon"><x-misc.icon name="search" :size="14" /></span>
-                <input class="table-search__input" placeholder="Cari nomor SO / customer / PO..."
+                <input class="table-search__input" placeholder="Cari nomor SO / referensi / customer..."
                     x-model="search" x-on:input.debounce.400ms="page = 1; fetchData()" />
             </div>
             <div class="table-toolbar__spacer"></div>
@@ -65,7 +65,7 @@
                     <thead>
                         <tr>
                             <th>Nomor SO</th>
-                            <th>PO Terkait</th>
+                            <th>No. Referensi</th>
                             <th>Tanggal</th>
                             <th>Customer</th>
                             <th>Gudang</th>
@@ -99,18 +99,7 @@
                                 <tr class="row-tap" x-show="filter === 'all' || filter === row.status"
                                     @click="window.location = route('sales.sales_orders.show', row.id)">
                                     <td class="mono" style="font-weight:600;" x-text="row.number"></td>
-                                    <td>
-                                        <template x-if="row.purchase_orders?.length">
-                                            <span class="chip chip-ok"
-                                                :title="row.purchase_orders.map(po => po.number).join(', ')">
-                                                <span class="chip-dot dot-ok"></span>
-                                                <span x-text="row.purchase_orders.length === 1 ? row.purchase_orders[0].number : row.purchase_orders.length + ' PO'"></span>
-                                            </span>
-                                        </template>
-                                        <template x-if="!row.purchase_orders?.length">
-                                            <span style="color:var(--ink-4);">-</span>
-                                        </template>
-                                    </td>
+                                    <td class="mono" style="color:var(--ink-3);" x-text="row.reference_number || '-'"></td>
                                     <td style="color:var(--ink-3);" x-text="DateUtils.formatDate(row.order_date)"></td>
                                     <td style="font-weight:500;" x-text="row.customer?.name ?? '-'"></td>
                                     <td style="color:var(--ink-3);" x-text="row.warehouse?.name ?? '-'"></td>
@@ -380,7 +369,7 @@
                             }),
                             columns: [
                                 { header: 'Nomor SO', value: r => r.number },
-                                { header: 'PO Terkait', value: r => (r.purchase_orders ?? []).map(po => po.number).join(', ') },
+                                { header: 'No. Referensi', value: r => r.reference_number },
                                 { header: 'Tanggal', value: r => r.order_date },
                                 { header: 'Customer', value: r => r.customer?.name },
                                 { header: 'Gudang', value: r => r.warehouse?.name },

@@ -25,7 +25,6 @@
                     note: null,
                     charges: [],
                     costs: [],
-                    purchase_order_ids: [],
                     details: [{
                         product_id: null,
                         name: null,
@@ -40,8 +39,6 @@
                         average_unit_cost: null,
                     }],
                 },
-                // PO Options (reference only)
-                purchaseOrderOptions: @json($purchaseOrders),
                 // Customer Options
                 customers: @json($customers),
                 customerSelected: null,
@@ -521,8 +518,6 @@
                 <x-misc.field label="Nomor Referensi" name="reference_number">
                     <input class="input mono" placeholder="(opsional)" x-model="formData.reference_number" />
                 </x-misc.field>
-
-                @include('sales.sales-order.partials.purchase-order-picker')
 
             </div>
         </div>
