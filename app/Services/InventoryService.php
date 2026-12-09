@@ -619,50 +619,83 @@ class InventoryService
     // difference split into the part still in stock (inventory) and the part already sold (cogs).
     public function updateUnitCostFromPI(PurchaseInvoice $pi): array
     {
-        $result = ['grni' => 0.0, 'inventory' => 0.0, 'cogs' => 0.0];
+        ['grni' => $grni, 'valueChanges' => $valueChanges] = $this->purchaseInvoiceValueChanges($pi);
+        $inventory = $this->applyBatchCostChange($pi, $valueChanges, 1, 'Penyesuaian HPP dari PI #' . $pi->number);
+
+        return [
+            'grni' => $grni,
+            'inventory' => $inventory,
+            // Whatever didn't land on stock still held belongs to units already sold
+            'cogs' => array_sum($valueChanges) - $inventory,
+        ];
+    }
+
+    // Takes a cancelled PI's correction back out of its batches, so they return to the cost they had without it.
+    // Returns how much that changes the stock still held (inventory) and the units already sold (cogs).
+    public function reverseUnitCostFromPI(PurchaseInvoice $pi): array
+    {
+        ['valueChanges' => $valueChanges] = $this->purchaseInvoiceValueChanges($pi);
+        $inventory = $this->applyBatchCostChange($pi, $valueChanges, -1, 'Pembatalan penyesuaian HPP dari PI #' . $pi->number);
+
+        return [
+            'inventory' => $inventory,
+            'cogs' => -array_sum($valueChanges) - $inventory,
+        ];
+    }
+
+    // Per GR line: invoiced quantity × (invoiced cost per unit − cost booked at receipt).
+    // Header discount is shared by line value and inventory costs by quantity, the same way the GR shares its costs.
+    private function purchaseInvoiceValueChanges(PurchaseInvoice $pi): array
+    {
         $pi->load(['items.goodsReceiptItem:id,unit_cost', 'costs']);
         $items = $pi->items->filter(fn($item) => (float) $item->quantity > 0 && $item->goodsReceiptItem);
-        if ($items->isEmpty()) {
-            return $result;
-        }
 
-        // Header discount is shared by line value and inventory costs by quantity, the same way the GR shares its costs
         $subtotal = (float) $items->sum('total_amount');
         $totalQty = (float) $items->sum('quantity');
         $headerDiscount = (float) $pi->discount_amount;
         $inventoryCost = (float) $pi->costs->where('is_inventory_cost', true)->sum('amount');
 
-        // Total value change per GR line: invoiced quantity × (invoiced cost per unit − cost booked at receipt)
-        $valueChangeByGRItem = [];
+        $grni = 0.0;
+        $valueChanges = [];
         foreach ($items as $item) {
             $qty = (float) $item->quantity;
             $lineTotal = (float) $item->total_amount;
             $lineNet = $lineTotal
                 - ($subtotal > 0 ? $headerDiscount * $lineTotal / $subtotal : 0)
                 + ($totalQty > 0 ? $inventoryCost * $qty / $totalQty : 0);
-            $invoicedUnitCost = $lineNet / $qty;
-            $result['grni'] += $qty * (float) $item->goodsReceiptItem->unit_cost;
+            $grUnitCost = (float) $item->goodsReceiptItem->unit_cost;
+            $grni += $qty * $grUnitCost;
             $grItemID = $item->goods_receipt_item_id;
-            $valueChangeByGRItem[$grItemID] = ($valueChangeByGRItem[$grItemID] ?? 0)
-                + $qty * ($invoicedUnitCost - (float) $item->goodsReceiptItem->unit_cost);
+            $valueChanges[$grItemID] = ($valueChanges[$grItemID] ?? 0) + $qty * ($lineNet / $qty - $grUnitCost);
+        }
+
+        return ['grni' => $grni, 'valueChanges' => $valueChanges];
+    }
+
+    // Moves each batch cost by direction × value change / units received, so units already sold keep their share
+    // instead of pushing it onto the stock left. Returns the value change of the stock still held.
+    private function applyBatchCostChange(PurchaseInvoice $pi, array $valueChanges, int $direction, string $note): float
+    {
+        if (empty($valueChanges)) {
+            return 0.0;
         }
 
         $batches = ProductBatch::with('productBatchStocks')
             ->where('company_id', $pi->company_id)
-            ->whereIn('goods_receipt_item_id', array_keys($valueChangeByGRItem))
+            ->whereIn('goods_receipt_item_id', array_keys($valueChanges))
             ->get();
 
+        $inventory = 0.0;
         foreach ($batches as $batch) {
-            $valueChange = $valueChangeByGRItem[$batch->goods_receipt_item_id];
+            $valueChange = $direction * $valueChanges[$batch->goods_receipt_item_id];
             $receivedQty = (float) $batch->initial_quantity;
             if (abs($valueChange) < 0.000001 || $receivedQty <= 0) {
                 continue;
             }
 
-            // Spread over every unit received, so units already sold keep their share instead of pushing it onto the stock left
             $unitCost = $batch->unit_cost + $valueChange / $receivedQty;
             $batch->update(['unit_cost' => $unitCost]);
-            $result['inventory'] += $batch->productBatchStocks->sum('quantity') * $valueChange / $receivedQty;
+            $inventory += $batch->productBatchStocks->sum('quantity') * $valueChange / $receivedQty;
 
             foreach ($batch->productBatchStocks as $stock) {
                 if ($stock->quantity <= 0) {
@@ -691,17 +724,14 @@ class InventoryService
                     'reference_type' => PurchaseInvoice::class,
                     'reference_id' => $pi->id,
                     'transaction_date' => now(),
-                    'note' => 'Penyesuaian HPP dari PI #' . $pi->number,
+                    'note' => $note,
                 ]);
 
                 $this->recalculateMovingAverageCost(companyID: $batch->company_id, productID: $batch->product_id, warehouseID: $stock->warehouse_id);
             }
         }
 
-        // Whatever didn't land on stock still held belongs to units already sold
-        $result['cogs'] = array_sum($valueChangeByGRItem) - $result['inventory'];
-
-        return $result;
+        return $inventory;
     }
 
     private function recalculateMovingAverageCost(int $companyID, int $productID, int $warehouseID): float | int

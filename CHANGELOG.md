@@ -9,6 +9,11 @@ Each entry should say what changed for the user, plus anything a deployer must d
 ## [Unreleased]
 
 ### Fixed
+- **Cancelling a purchase invoice now undoes its HPP correction.**
+  - Before, the batch kept the invoiced cost after the invoice was cancelled, so HPP and the inventory account no longer matched.
+  - The batch goes back to the cost it had without that invoice. Other invoices on the same batch keep their correction.
+  - If units were sold at the invoiced cost before the cancel, their difference moves from HPP (COGS) back to Inventory (or the other way for a cheaper invoice), so the inventory account still equals the stock value.
+  - Invoices opened before the earlier HPP fix are reversed with the new calculation, which may not exactly undo what the old one did. Check the batch cost after cancelling one of those.
 - **Goods receipt HPP now includes the PO header discount.**
   - Before, a 10% PO discount was ignored at receipt, so the batch cost and the GR journal stayed 10% too high until the invoice arrived.
   - The discount is shared over the lines by value. The HPP preview on the goods receipt form shows the same number.

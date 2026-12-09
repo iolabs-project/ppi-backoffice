@@ -78,7 +78,8 @@ function purchaseLedgerReceive(float $poDiscountPercentage, array $grCosts = [])
 function purchaseLedgerInvoice(array $f, float $quantity, float $unitPrice, float $discountPercentage = 0, array $costs = [], float $taxPercentage = 0): void
 {
     app(PurchaseInvoiceService::class)->updatePurchaseInvoice(Request::create('/', 'POST', [
-        'supplier_id' => $f['supplierID'], 'warehouse_id' => $f['warehouseID'], 'number' => 'PI-1',
+        'supplier_id' => $f['supplierID'], 'warehouse_id' => $f['warehouseID'],
+        'number' => DB::table('purchase_invoices')->where('id', $f['purchaseInvoiceID'])->value('number'),
         'invoice_date' => now()->toDateString(), 'due_date' => now()->toDateString(), 'payment_terms' => 'cash',
         'discount_percentage' => $discountPercentage, 'tax_percentage' => $taxPercentage, 'down_payment_amount' => 0, 'status' => 'open',
         'details' => [[
@@ -187,4 +188,93 @@ test('inventory costs repeated on the invoice clear GRNI, other costs and tax ke
         ->and(purchaseLedgerBalance($f, 'freight'))->toBe(200.0)
         ->and(purchaseLedgerBalance($f, 'input_tax'))->toBe(1100.0)
         ->and(purchaseLedgerBalance($f, 'account_payable'))->toBe(-11800.0);
+});
+
+function purchaseLedgerCancel(array $f): void
+{
+    app(PurchaseInvoiceService::class)->cancelPurchaseInvoice($f['purchaseInvoiceID']);
+}
+
+function purchaseLedgerBatchCost(): float
+{
+    return round((float) DB::table('product_batches')->value('unit_cost'), 4);
+}
+
+test('cancelling an invoice puts the batch cost and ledger back to the goods receipt', function () {
+    $f = purchaseLedgerReceive(0);
+    purchaseLedgerInvoice($f, 10, 1100);
+    purchaseLedgerCancel($f);
+
+    expect(purchaseLedgerBatchCost())->toBe(1000.0)
+        ->and((float) DB::table('product_stocks')->value('average_unit_cost'))->toBe(1000.0)
+        ->and(purchaseLedgerStockValue())->toBe(10000.0)
+        ->and(purchaseLedgerBalance($f, 'inventory'))->toBe(10000.0)
+        ->and(purchaseLedgerBalance($f, 'grni'))->toBe(-10000.0)
+        ->and(purchaseLedgerBalance($f, 'cogs'))->toBe(0.0)
+        ->and(purchaseLedgerBalance($f, 'account_payable'))->toBe(0.0);
+});
+
+test('cancelling after some units sold at the invoiced cost moves their difference out of COGS', function () {
+    $f = purchaseLedgerReceive(0);
+    purchaseLedgerInvoice($f, 10, 1100);
+    // A delivery ships 4 units at the corrected cost of 1,100
+    purchaseLedgerSell(4);
+    app(JournalService::class)->post(null, DeliveryOrder::class, 1, 'DO-1', [
+        ['account_id' => $f['accounts']['cogs'], 'debit' => 4400],
+        ['account_id' => $f['accounts']['inventory'], 'credit' => 4400],
+    ]);
+
+    purchaseLedgerCancel($f);
+
+    expect(purchaseLedgerBatchCost())->toBe(1000.0)
+        ->and(purchaseLedgerStockValue())->toBe(6000.0)
+        ->and(purchaseLedgerBalance($f, 'inventory'))->toBe(6000.0)
+        ->and(purchaseLedgerBalance($f, 'cogs'))->toBe(4000.0)
+        ->and(purchaseLedgerBalance($f, 'grni'))->toBe(-10000.0);
+});
+
+test('cancelling a cheaper invoice after a sale moves the difference back the other way', function () {
+    $f = purchaseLedgerReceive(0);
+    purchaseLedgerInvoice($f, 10, 900);
+    purchaseLedgerSell(5);
+    app(JournalService::class)->post(null, DeliveryOrder::class, 1, 'DO-1', [
+        ['account_id' => $f['accounts']['cogs'], 'debit' => 4500],
+        ['account_id' => $f['accounts']['inventory'], 'credit' => 4500],
+    ]);
+
+    purchaseLedgerCancel($f);
+
+    expect(purchaseLedgerBatchCost())->toBe(1000.0)
+        ->and(purchaseLedgerStockValue())->toBe(5000.0)
+        ->and(purchaseLedgerBalance($f, 'inventory'))->toBe(5000.0)
+        ->and(purchaseLedgerBalance($f, 'cogs'))->toBe(5000.0);
+});
+
+test('cancelling one of two partial invoices keeps the other one\'s correction', function () {
+    $f = purchaseLedgerReceive(0);
+    purchaseLedgerInvoice($f, 4, 1100);
+    $firstInvoiceID = $f['purchaseInvoiceID'];
+
+    $f['purchaseInvoiceID'] = DB::table('purchase_invoices')->insertGetId([
+        'company_id' => $f['companyID'], 'purchase_order_id' => DB::table('purchase_orders')->value('id'), 'supplier_id' => $f['supplierID'],
+        'warehouse_id' => $f['warehouseID'], 'number' => 'PI-2', 'invoice_date' => now(), 'due_date' => now(), 'status' => 'draft',
+        'created_by' => auth()->id(),
+    ]);
+    purchaseLedgerInvoice($f, 6, 1200);
+    expect(purchaseLedgerBatchCost())->toBe(1160.0); // 1,000 + (4 × 100 + 6 × 200) / 10
+
+    app(PurchaseInvoiceService::class)->cancelPurchaseInvoice($firstInvoiceID);
+
+    expect(purchaseLedgerBatchCost())->toBe(1120.0) // only the second invoice's 6 × 200 / 10 is left
+        ->and(purchaseLedgerStockValue())->toBe(11200.0)
+        ->and(purchaseLedgerBalance($f, 'inventory'))->toBe(11200.0)
+        ->and(purchaseLedgerBalance($f, 'grni'))->toBe(-4000.0);
+});
+
+test('cancelling a draft invoice leaves the batch cost alone', function () {
+    $f = purchaseLedgerReceive(0);
+    purchaseLedgerCancel($f);
+
+    expect(purchaseLedgerBatchCost())->toBe(1000.0)
+        ->and(DB::table('inventory_transactions')->where('type', 'cost_adjustment')->count())->toBe(0);
 });

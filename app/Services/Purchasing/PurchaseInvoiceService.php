@@ -326,7 +326,11 @@ class PurchaseInvoiceService
                 }
                 PurchaseOrder::where('id', $purchaseInvoice->purchase_order_id)
                     ->increment('down_payment_remaining_amount', $purchaseInvoice->down_payment_amount);
+
+                $postedInventory = $this->postedInventoryAmount($purchaseInvoice);
                 $this->reversePIJournal($purchaseInvoice);
+                $costReversal = $this->inventoryService->reverseUnitCostFromPI($purchaseInvoice);
+                $this->postCancelCostJournal($purchaseInvoice, $costReversal['inventory'] + $postedInventory);
             }
 
             $purchaseInvoice->update([
@@ -414,6 +418,52 @@ class PurchaseInvoiceService
             referenceID: $purchaseInvoice->id,
             description: "Alokasi Uang Muka Untuk Invoice Pembelian #{$purchaseInvoice->number}",
             items: $dpJournalItems
+        );
+    }
+
+    // What the PI's own journal moved into the Inventory account (debit − credit)
+    private function postedInventoryAmount(PurchaseInvoice $purchaseInvoice): float
+    {
+        $inventoryAccountID = AccountSetting::where('company_id', config('context.selected_company_id'))
+            ->where('setting_key', AccountSettingEnum::INVENTORY->value)
+            ->value('account_id');
+        if (!$inventoryAccountID) {
+            return 0.0;
+        }
+
+        return (float) DB::table('journal_entry_items as jei')
+            ->join('journal_entries as je', 'je.id', '=', 'jei.journal_entry_id')
+            ->where('je.reference_type', PurchaseInvoice::class)
+            ->where('je.reference_id', $purchaseInvoice->id)
+            ->where('je.status', 'posted')
+            ->where('jei.account_id', $inventoryAccountID)
+            ->sum(DB::raw('jei.debit - jei.credit'));
+    }
+
+    // Reversing the PI journal takes back the inventory share as it stood when the PI was opened. Units sold
+    // since then carried the corrected cost into COGS, so that part moves from COGS back to Inventory
+    // (or the other way for a cheaper invoice) to keep the ledger equal to the stock value.
+    private function postCancelCostJournal(PurchaseInvoice $purchaseInvoice, float $inventoryAmount): void
+    {
+        $inventoryAmount = round($inventoryAmount, 2);
+        if (abs($inventoryAmount) < 0.005) {
+            return;
+        }
+
+        $accountID = fn(AccountSettingEnum $setting) => AccountSetting::where('company_id', config('context.selected_company_id'))
+            ->where('setting_key', $setting->value)
+            ->value('account_id');
+        $inventoryAccountID = $accountID(AccountSettingEnum::INVENTORY);
+        $cogsAccountID = $accountID(AccountSettingEnum::COGS);
+
+        $this->journalService->post(
+            date: null,
+            referenceType: PurchaseInvoice::class,
+            referenceID: $purchaseInvoice->id,
+            description: "Koreksi HPP Pembatalan Invoice Pembelian #{$purchaseInvoice->number}",
+            items: $inventoryAmount > 0
+                ? [['account_id' => $inventoryAccountID, 'debit' => $inventoryAmount], ['account_id' => $cogsAccountID, 'credit' => $inventoryAmount]]
+                : [['account_id' => $cogsAccountID, 'debit' => -$inventoryAmount], ['account_id' => $inventoryAccountID, 'credit' => -$inventoryAmount]],
         );
     }
 

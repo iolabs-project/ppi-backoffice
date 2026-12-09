@@ -397,7 +397,7 @@ Older ERP-style routes under `/pembelian` prefix using `ErpDataService`:
      - Spread over every unit received, so partial invoices add up and sold units keep their share
      - Writes a `cost_adjustment` transaction per warehouse still holding the batch and recalculates the moving average
      - Returns `grni`, `inventory` and `cogs` amounts for the PI journal
-     - Cancelling the PI reverses its journal but does not reverse the batch cost correction
+     - Cancelling the PI takes the same value change back out (`reverseUnitCostFromPI`), see Cancellation Rules
    - PI journal (`postPIJournal`):
      - Debit GRNI = Σ qty × `goods_receipt_items.unit_cost` (exactly what the GR booked)
      - Debit/credit Inventory = price difference × units still in stock
@@ -419,6 +419,8 @@ Older ERP-style routes under `/pembelian` prefix using `ErpDataService`:
    - PI: Only Draft or Open with total_amount == remaining_amount (no payments received)
      - Reverses PO invoiced_quantity (decrements)
      - Restores PO down_payment_remaining_amount
+     - Open PI only: reverses its journal, then `InventoryService::reverseUnitCostFromPI()` subtracts the PI's value change / batch.initial_quantity from each batch (other PIs' corrections stay)
+     - Then posts "Koreksi HPP Pembatalan" for the units sold between opening and cancelling: Inventory vs COGS = stock value change on cancel + inventory amount the PI journal posted
 
 ---
 
